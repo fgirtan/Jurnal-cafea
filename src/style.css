@@ -1501,3 +1501,135 @@ textarea.auto {
 .h-milk {
   grid-column: 2;
 }
+
+/* ---------- Cont ---------- */
+
+.auth {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100dvh;
+  padding-top: calc(env(safe-area-inset-top) + 40px);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 32px);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.auth-brand img {
+  border-radius: 14px;
+}
+
+.auth-brand h1 {
+  margin: 0;
+  font-size: 2.4rem;
+  line-height: 1;
+  font-weight: 760;
+  font-stretch: 75%;
+  letter-spacing: -0.01em;
+}
+
+.auth-lede {
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.auth-form .link-btn {
+  align-self: center;
+}
+
+.auth-form .status {
+  margin: 0;
+}
+
+.auth-local {
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+.auth-local .link-btn {
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.auth-local p {
+  margin: 0 auto;
+}
+
+.password {
+  position: relative;
+}
+
+.password input:not([type='checkbox']):not([type='radio']) {
+  padding-right: 84px;
+}
+
+.password .reveal {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: 4px;
+  min-width: 72px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.password .reveal:active {
+  background: var(--sunken);
+}
+
+.banner {
+  flex-direction: column;
+  gap: 10px;
+  border: 1.5px solid var(--line);
+}
+
+.banner .row {
+  margin-top: 12px;
+}
+
+.banner .error {
+  margin-top: 8px;
+}
+
+.banner.done {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.banner.done .link-btn {
+  padding: 0;
+}
+
+.account-email {
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.sync-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-block p.sync-line.error {
+  color: var(--cherry);
+}
+
+.sync-line .spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+  margin-top: 3px;
+}

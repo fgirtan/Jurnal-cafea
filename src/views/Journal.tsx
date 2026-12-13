@@ -4,6 +4,7 @@ import { Cherries, Chip, Empty, PageHeader, Recipe } from '../components';
 import { clock, coffeeTitle, dayKey, dayLabel } from '../util';
 import { milkLabel, tasteLabel } from '../methods';
 import type { Brew } from '../types';
+import { MoveLocalBanner } from './MoveLocal';
 
 export function Journal() {
   const { brews, coffees, methods, grinders } = useData();
@@ -38,6 +39,7 @@ export function Journal() {
   return (
     <div class="page">
       <PageHeader title="Jurnal" />
+      <MoveLocalBanner />
 
       {brews.length === 0 ? (
         coffees.length === 0 ? (

@@ -8,11 +8,25 @@ import { CoffeeDetail } from './views/CoffeeDetail';
 import { BrewForm } from './views/BrewForm';
 import { Gear, GrinderForm, MethodForm } from './views/Gear';
 import { Settings } from './views/Settings';
+import { Auth, NewPassword } from './views/Auth';
+import { useSession } from './session';
 
 export function App() {
+  const session = useSession();
   const { ready } = useData();
   const { path, query } = useRoute();
-  if (!ready) return <div class="loading" aria-busy="true" />;
+  if (session.phase === 'error') {
+    return (
+      <main>
+        <p class="status error" role="alert">
+          Jurnalul nu a putut fi deschis pe acest dispozitiv ({session.message}). Dacă folosești navigarea privată, deschide aplicația într-o fereastră normală.
+        </p>
+      </main>
+    );
+  }
+  if (session.phase === 'auth') return <Auth key={session.notice} notice={session.notice} />;
+  if (session.phase === 'user' && session.recovering) return <NewPassword />;
+  if (session.phase === 'loading' || !ready) return <div class="loading" aria-busy="true" />;
 
   const [a, b, c] = path;
   let view;

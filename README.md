@@ -17,11 +17,25 @@ Aplicație web instalabilă (PWA) pentru un jurnal de cafea de specialitate: ce 
 Sunt două moduri:
 
 1. **Pe telefon, fără cont** (implicit). Textul se recunoaște cu [Tesseract.js](https://github.com/naptha/tesseract.js), direct în browser. Motorul (~6 MB) se descarcă la prima poză și apoi merge offline. Funcționează bine pe etichete cu text simplu și mai slab pe fonturi decorative.
-2. **Cu Claude** (opțional). În Setări pui o cheie API de la [platform.claude.com](https://platform.claude.com/settings/keys). Poza e trimisă la Anthropic și câmpurile ies mult mai corect, inclusiv pentru etichete în alte limbi. Costă câțiva cenți pe poză. Cheia rămâne doar în browserul tău.
+2. **Cu Claude** (opțional). În Setări pui o cheie API de la [platform.claude.com](https://platform.claude.com/settings/keys). Poza e trimisă la Anthropic și câmpurile ies mult mai corect, inclusiv pentru etichete în alte limbi. Costă câțiva cenți pe poză. Cheia rămâne doar în browserul tău, separat pentru fiecare cont.
 
-## Datele
+## Conturi și date
 
-Totul se păstrează local, în IndexedDB-ul browserului de pe telefon. Nu există server sau cont. Din Setări poți descărca un backup JSON (cu poze cu tot) și îl poți restaura pe alt dispozitiv.
+Fiecare om își face un cont cu email și parolă și are jurnalul lui, pe care nu îl vede nimeni altcineva. Datele stau în [Supabase](https://supabase.com) (Postgres). Regulile Row Level Security din `supabase/schema.sql` lasă fiecare cont să citească și să modifice doar rândurile lui.
+
+Pe telefon, aplicația ține o copie a jurnalului în IndexedDB, deci merge și fără internet: modificările se trimit când revine conexiunea. La ieșirea din cont, copia de pe telefon se șterge.
+
+Aplicația se poate folosi și **fără cont**, cu jurnalul doar pe acel telefon. Dacă intri apoi într-un cont, ți se oferă să muți jurnalul în cont. Din Setări poți descărca oricând un backup JSON (cu poze cu tot).
+
+### Configurarea Supabase
+
+1. Creează un proiect pe supabase.com.
+2. În *SQL Editor*, rulează `supabase/schema.sql`.
+3. În *Authentication → Sign In / Providers → Email*, oprește *Confirm email*, dacă nu ai configurat un server SMTP propriu.
+4. În *Authentication → URL Configuration*, pune adresa aplicației la *Site URL* și la *Redirect URLs*.
+5. Pune *Project URL* și cheia *publishable* (sau *anon*) în `src/config.ts`, ori în variabilele `VITE_SUPABASE_URL` și `VITE_SUPABASE_KEY` la build. Nu pune niciodată cheia *secret* / *service_role*.
+
+Fără aceste valori, aplicația merge doar local, fără conturi.
 
 ## Instalare pe telefon
 
@@ -37,4 +51,4 @@ npm run dev
 
 `npm run build` copiază fișierele OCR în `public/ocr`, verifică tipurile și construiește în `dist/`. Fiecare push pe `main` publică automat pe GitHub Pages prin `.github/workflows/deploy.yml`.
 
-Construit cu Preact, Vite, `vite-plugin-pwa`, `idb`, Tesseract.js și SDK-ul Anthropic.
+Construit cu Preact, Vite, `vite-plugin-pwa`, `idb`, Supabase (`auth-js`, `postgrest-js`), Tesseract.js și SDK-ul Anthropic.
