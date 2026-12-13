@@ -73,6 +73,9 @@ export function Gear() {
             );
           })}
         </ul>
+        <a class="btn ghost block recipes-link" href="#/recipes">
+          <Icon name="journal" size={18} /> Rețete pentru fiecare metodă
+        </a>
         {missing.length > 0 && (
           <button type="button" class="link-btn" onClick={addMissing}>
             Adaugă metodele standard care lipsesc: {missing.map((t) => METHOD_INFO[t].label).join(', ')}

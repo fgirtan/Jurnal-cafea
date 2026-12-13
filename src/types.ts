@@ -70,6 +70,7 @@ export interface Brew {
   taste: number | null; // -2 foarte acru … 2 foarte amar
   flavors?: string[]; // dulce, fructat, floral…
   milk?: Milk | null; // doar la espresso
+  recipe?: string | null; // id-ul rețetei de pornire (src/recipes.ts)
   notes: string;
   createdAt: number;
 }

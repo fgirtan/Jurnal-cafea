@@ -1633,3 +1633,148 @@ textarea.auto {
   border-width: 2px;
   margin-top: 3px;
 }
+
+/* ---------- Rețete ---------- */
+
+.recipes-btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.recipes-link {
+  margin-top: 14px;
+}
+
+.recipe-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.recipe-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.recipe-card h3 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.recipe-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.recipe-facts span {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recipe-facts span:first-child {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.recipe-steps {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.recipe-card .link-btn {
+  padding: 4px 0 0;
+}
+
+.chosen-recipe {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chosen-recipe .recipe-card {
+  border: 1.5px solid color-mix(in srgb, var(--husk) 45%, transparent);
+  background: var(--husk-soft);
+}
+
+.chosen-recipe .recipe-facts span:not(:first-child) {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.recipe-tag {
+  color: var(--husk);
+  font-weight: 600;
+}
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, #000 45%, transparent);
+}
+
+.sheet-panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px calc(env(safe-area-inset-bottom) + 24px);
+  border-radius: 22px 22px 0 0;
+  background: var(--paper);
+}
+
+.sheet-panel:focus {
+  outline: none;
+}
+
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 0 8px;
+  background: var(--paper);
+}
+
+.sheet-head h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 760;
+  font-stretch: 78%;
+  line-height: 1.1;
+}
+
+.sheet-intro {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-panel {
+    animation: sheet-up 180ms ease-out;
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(32px);
+    }
+  }
+}

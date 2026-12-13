@@ -6,6 +6,8 @@ import { FLAVORS, METHOD_INFO, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint } from
 import type { Brew, Method } from '../types';
 import { coffeeTitle, fmtNum, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { bestBrew } from './CoffeeDetail';
+import { RecipeCard, RecipeSheet } from './Recipes';
+import { findRecipe, recipeType, recipesFor, type BrewRecipe } from '../recipes';
 
 interface Values {
   grinderId: string;
@@ -28,6 +30,18 @@ function valuesFrom(b: Brew): Values {
   return {
     grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp),
     milkOn: Boolean(b.milk), milkDrink: b.milk?.drink ?? '', milkType: b.milk?.type ?? '', milkAmount: s(b.milk?.amount),
+  };
+}
+
+/** Valorile rețetei peste cele propuse; râșnița și gradul rămân ale tale. */
+function withRecipe(v: Values, r: BrewRecipe): Values {
+  return {
+    ...v,
+    dose: s(r.dose),
+    water: s(r.water),
+    yield: s(r.yield),
+    temp: r.temp === undefined ? v.temp : s(r.temp),
+    time: r.time === undefined ? v.time : timeStr(r.time),
   };
 }
 
@@ -74,17 +88,22 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const type = method?.type ?? 'other';
   const info = METHOD_INFO[type];
 
+  const fromBrew = query.get('from') ? brews.find((b) => b.id === query.get('from')) : undefined;
+  const queryRecipe = findRecipe(query.get('recipe'));
   const [v, setV] = useState<Values>(() => {
     if (existing) return valuesFrom(existing);
-    const from = query.get('from') && brews.find((b) => b.id === query.get('from'));
-    return from ? valuesFrom(from) : suggestedValues(coffeeId, methods.find((m) => m.id === methodId));
+    const base = fromBrew ? valuesFrom(fromBrew) : suggestedValues(coffeeId, methods.find((m) => m.id === methodId));
+    return queryRecipe ? withRecipe(base, queryRecipe) : base;
   });
+  const [recipeId, setRecipeId] = useState<string | null>(() => existing?.recipe ?? queryRecipe?.id ?? fromBrew?.recipe ?? null);
+  const recipe = findRecipe(recipeId);
+  const [showRecipes, setShowRecipes] = useState(false);
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [taste, setTaste] = useState<number | null>(existing?.taste ?? null);
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [date, setDate] = useState(toLocalInput(existing?.date ?? Date.now()));
   const dateTouched = useRef(false);
-  const touched = useRef(Boolean(existing || query.get('from')));
+  const touched = useRef(Boolean(existing || query.get('from') || query.get('recipe')));
   const [error, setError] = useState('');
 
   const [flavors, setFlavors] = useState<string[]>(existing?.flavors ?? []);
@@ -119,6 +138,18 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   useEffect(() => {
     if (!touched.current) setV(suggestedValues(coffeeId, method));
   }, [coffeeId, methodId]);
+
+  // O rețetă de V60 nu mai are sens dacă treci pe espresso.
+  useEffect(() => {
+    if (recipeId && recipeType(recipeId) !== type) setRecipeId(null);
+  }, [type]);
+
+  const pickRecipe = (r: BrewRecipe) => {
+    touched.current = true;
+    setV((x) => withRecipe(x, r));
+    setRecipeId(r.id);
+    setShowRecipes(false);
+  };
 
   const activeCoffees = coffees.filter((c) => !c.finished || c.id === coffeeId);
   const combo = brews.filter((b) => b.coffeeId === coffeeId && b.methodId === methodId && b.id !== existing?.id);
@@ -161,6 +192,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
       taste,
       flavors,
       milk: info.milk && v.milkOn ? { drink: v.milkDrink, type: v.milkType, amount: num(v.milkAmount) } : null,
+      recipe: recipeId,
       notes: notes.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -178,6 +210,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const useRecipe = (b: Brew) => {
     touched.current = true;
     setV(valuesFrom(b));
+    setRecipeId(b.recipe ?? null);
   };
 
   const hint = dialInHint(taste, type);
@@ -203,7 +236,22 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
             ))}
           </div>
           {methods.length === 0 && <p class="small muted">Nu ai nicio metodă. <a href="#/gear">Adaugă una în Echipament.</a></p>}
+          {recipesFor(type).length > 0 && (
+            <button type="button" class="btn ghost small recipes-btn" onClick={() => setShowRecipes(true)}>
+              <Icon name="journal" size={16} /> {recipe ? 'Altă rețetă' : `Rețete ${info.label} (${recipesFor(type).length})`}
+            </button>
+          )}
         </div>
+
+        {recipe && (
+          <div class="chosen-recipe">
+            <span class="prev-label">Rețeta după care prepari</span>
+            <RecipeCard r={recipe}>
+              <button type="button" class="link-btn" onClick={() => setRecipeId(null)}>Fără rețetă</button>
+            </RecipeCard>
+          </div>
+        )}
+        {showRecipes && <RecipeSheet type={type} onPick={pickRecipe} onClose={() => setShowRecipes(false)} />}
 
         {(last || best) && (
           <div class="previous">
