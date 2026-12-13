@@ -33,7 +33,7 @@ function createSlimClient(url: string, key: string) {
   return { auth, from: (table: string) => rest.from(table) };
 }
 
-export const supabase = SUPABASE_URL && SUPABASE_KEY ? createSlimClient(SUPABASE_URL.replace(/\/+$/, ''), SUPABASE_KEY) : null;
+export const supabase = SUPABASE_URL && SUPABASE_KEY ? createSlimClient(SUPABASE_URL.replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, ''), SUPABASE_KEY) : null;
 
 export const cloudEnabled = supabase !== null;
 
