@@ -56,6 +56,10 @@ revoke all on public.jc_push_sent from anon, authenticated;
 grant all on public.jc_push_keys to service_role;
 grant all on public.jc_push_sent to service_role;
 
+-- Funcția citește întreținerea de pe metode. Proiectele noi nu dau singure drepturi rolului de server
+-- pe tabelele din public, așa că îi dăm doar citirea pe methods.
+grant select on public.methods to service_role;
+
 -- Ceasul: la fiecare 5 minute, Postgres îi cere funcției remind să trimită alarmele ajunse la termen.
 create extension if not exists pg_cron with schema pg_catalog;
 create extension if not exists pg_net with schema extensions;
