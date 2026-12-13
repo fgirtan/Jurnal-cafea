@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
 import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
-import { FLAVORS, methodInfo, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint, sameBasket } from '../methods';
-import type { Brew, Method, MethodType, NextTime, Recipe as OwnRecipe } from '../types';
+import { FLAVORS, methodInfo, MILK_DRINKS, MILK_TYPES, TASTE, clock, dialInHint, sameBasket, valveLabel } from '../methods';
+import type { Brew, Method, MethodType, NextTime, Recipe as OwnRecipe, Valve } from '../types';
 import { coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { bestBrew } from './CoffeeDetail';
 import { RecipeCard, RecipeSheet } from './Recipes';
@@ -24,6 +24,9 @@ interface Values {
   milkAmount: string;
   basket: string;
   wdt: boolean | null;
+  valveClose: string; // secunde
+  valveOpen: string; // secunde
+  steepTemp: string;
 }
 
 const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
@@ -34,7 +37,20 @@ function valuesFrom(b: Brew): Values {
     grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp),
     milkOn: Boolean(b.milk), milkDrink: b.milk?.drink ?? '', milkType: b.milk?.type ?? '', milkAmount: s(b.milk?.amount),
     basket: b.basket ?? '', wdt: b.wdt ?? null,
+    ...valveValues(b.valve),
   };
+}
+
+function valveValues(vl: Valve | null | undefined): Pick<Values, 'valveClose' | 'valveOpen' | 'steepTemp'> {
+  return { valveClose: timeStr(vl?.close), valveOpen: timeStr(vl?.open), steepTemp: s(vl?.temp) };
+}
+
+/** Supapa din formular; null dacă n-ai notat nimic (a stat deschisă, ca la V60). */
+function valveFrom(v: Values): Valve | null {
+  const close = parseTime(v.valveClose);
+  const open = parseTime(v.valveOpen);
+  const temp = num(v.steepTemp);
+  return close == null && open == null && temp == null ? null : { close, open, temp };
 }
 
 /** Valorile rețetei peste cele propuse. La cele incluse râșnița și gradul rămân ale tale; la ale tale vin din rețetă. */
@@ -48,6 +64,7 @@ function withRecipe(v: Values, r: BrewRecipe): Values {
     yield: s(r.yield),
     temp: r.temp === undefined ? v.temp : s(r.temp),
     time: r.time === undefined ? v.time : timeStr(r.time),
+    ...(r.valve === undefined ? {} : valveValues(r.valve)),
   };
 }
 
@@ -66,6 +83,11 @@ function recipeChanges(v: Values, r: BrewRecipe, type: MethodType, water: boolea
   else if (water) cmp('apa', num(v.water), r.water ?? null, g);
   cmp('temperatura', num(v.temp), r.temp, (n) => `${fmtNum(n)}°C`);
   cmp('timpul', parseTime(v.time), r.time, formatTime);
+  if (r.valve !== undefined) {
+    cmp('închiderea supapei', parseTime(v.valveClose), r.valve?.close ?? null, clock);
+    cmp('deschiderea supapei', parseTime(v.valveOpen), r.valve?.open ?? null, clock);
+    cmp('temperatura la imersie', num(v.steepTemp), r.valve?.temp ?? null, (n) => `${fmtNum(n)}°C`);
+  }
   if (r.grinderId && r.grinderId !== v.grinderId) out.push('râșnița');
   else if (r.grindSetting && v.grind.trim() !== r.grindSetting) out.push(`râșnirea ${r.grindSetting} → ${v.grind.trim() || '—'}`);
   return out;
@@ -93,6 +115,8 @@ function suggestedValues(coffeeId: string, method: Method | undefined): Values {
     // Filtrul și WDT rămân de obicei aceleași de la o cafea la alta.
     basket: sameMethod?.basket ?? '',
     wdt: sameMethod?.wdt ?? null,
+    // Felul în care folosești supapa e de obicei același de la o cafea la alta.
+    ...valveValues(sameMethod?.valve),
   };
 }
 
@@ -140,7 +164,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
 
   // Ce schimbi data viitoare (se salvează pe preparat) și planul de data trecută (din ultimul preparat).
   const [next, setNext] = useState<NextTime>(existing?.next ?? {});
-  const pickNext = (k: 'grind' | 'dose' | 'out' | 'temp' | 'time') => (x: number) => setNext((n) => ({ ...n, [k]: n[k] === x ? undefined : x }));
+  const pickNext = (k: 'grind' | 'dose' | 'out' | 'temp' | 'time' | 'steep') => (x: number) => setNext((n) => ({ ...n, [k]: n[k] === x ? undefined : x }));
   const [plan, setPlan] = useState<{ key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] } | null>(null);
 
   // „Rețeta mea”: schimbările față de rețetă se pot păstra ca rețetă a ta.
@@ -249,6 +273,10 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
     if (!methodId) return setError('Alege metoda de preparare.');
     const t = parseTime(v.time);
     if (v.time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
+    const valve = info.valve ? valveFrom(v) : null;
+    if (valve?.close != null && valve.open != null && valve.open <= valve.close) {
+      return setError('Supapa se deschide după ce o închizi: verifică cele două momente.');
+    }
     // Rețeta ta: o actualizezi pe cea după care ai preparat sau faci una nouă, pe metoda asta.
     let mine: OwnRecipe | null = null;
     let holderId = methodId;
@@ -266,6 +294,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
         ...(v.grinderId ? { grinderId: v.grinderId } : {}),
         ...(v.grind.trim() ? { grindSetting: v.grind.trim() } : {}),
         steps: recipeSteps.trim(),
+        ...(info.valve ? { valve } : {}),
         ...(ownRecipe ? (recipe.base ? { base: recipe.base } : {}) : { base: recipe.id }),
         createdAt: update ? recipe.createdAt ?? Date.now() : Date.now(),
       };
@@ -289,6 +318,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
       milk: info.milk && v.milkOn ? { drink: v.milkDrink, type: v.milkType, amount: num(v.milkAmount) } : null,
       basket: info.puck ? v.basket.trim() : '',
       wdt: info.puck ? v.wdt : null,
+      valve,
       recipe: mine?.id ?? recipeId,
       next: cleanNext(next),
       notes: notes.trim(),
@@ -470,6 +500,28 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
           </div>
         )}
 
+        {info.valve && (
+          <div class="valve">
+            <span class="field-label">Supapa<span class="field-hint">lasă gol dacă a stat deschisă tot timpul, ca la V60</span></span>
+            <div class="field wide">
+              <span class="field-label">Închizi la</span>
+              <div class="valve-row">
+                <DurationInput label="Închizi supapa la" value={v.valveClose} onChange={upd('valveClose')} />
+                <button type="button" class={`chip${v.valveClose === '0' ? ' active' : ''}`} aria-pressed={v.valveClose === '0'} onClick={() => upd('valveClose')(v.valveClose === '0' ? '' : '0')}>
+                  De la început
+                </button>
+              </div>
+            </div>
+            <Field label="Deschizi la" wide>
+              <DurationInput label="Deschizi supapa la" value={v.valveOpen} onChange={upd('valveOpen')} />
+            </Field>
+            {valveLabel(valveFrom({ ...v, steepTemp: '' })) && <p class="small valve-sum">{valveLabel(valveFrom({ ...v, steepTemp: '' }))}</p>}
+            <Field label="Temperatura la imersie" hint="°C, dacă torni altă apă (ex. 70 la Kasuya)">
+              <Stepper label="temperatura la imersie" value={v.steepTemp} onInput={upd('steepTemp')} step={1} unit="°C" />
+            </Field>
+          </div>
+        )}
+
         {info.milk && (
           <div class="milk">
             <div class="segmented" role="radiogroup" aria-label="Lapte">
@@ -559,6 +611,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
               <NextRow label={type === 'espresso' ? 'Yield' : 'Apă'} value={next.out} options={pm(nextSteps(type).out, ' g')} onPick={pickNext('out')} />
               <NextRow label="Temperatură" value={next.temp} options={pm(nextSteps(type).temp, '°C')} onPick={pickNext('temp')} />
               <NextRow label="Timp" value={next.time} options={pm(nextSteps(type).time, ' s')} onPick={pickNext('time')} />
+              {info.valve && <NextRow label="Imersie" value={next.steep} options={pm(nextSteps(type).steep, ' s')} onPick={pickNext('steep')} />}
             </div>
             <input
               value={next.note ?? ''}

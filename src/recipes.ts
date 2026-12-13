@@ -1,6 +1,7 @@
 import type { Grinder, Method, MethodType, Recipe } from './types';
 import { getState } from './db';
 import { fmtNum, formatTime } from './util';
+import { valveLabel } from './methods';
 
 /** Rețetele incluse; ale tale au aceeași formă și stau pe metodă (Method.recipes). */
 export type BrewRecipe = Recipe;
@@ -40,35 +41,35 @@ export const RECIPES: Partial<Record<MethodType, BrewRecipe[]>> = {
   ],
 
   switch: [
-    { id: 'sw-kasuya', name: 'Tetsu Kasuya, hibrid', dose: 20, water: 280, temp: 90, tempText: '90°C, apoi 70°C', time: 180, timeText: '~3:00', grind: 'mediu',
+    { id: 'sw-kasuya', valve: { close: 75, open: 105, temp: 70 }, name: 'Tetsu Kasuya, hibrid', dose: 20, water: 280, temp: 90, time: 180, timeText: '~3:00', grind: 'mediu',
       steps: 'Supapa deschisă. 60 g la 0:00, încă 60 g la 0:30 (120 g). Între timp răcești apa la 70°C. La 1:15 închizi supapa și torni 160 g (280 g). La 1:45 deschizi supapa. Gata pe la 3:00.' },
-    { id: 'sw-hario', name: 'Imersie simplă (rețeta Hario)', dose: 20, water: 240, temp: 93, time: 180, timeText: '~3:00', grind: 'mediu-fin',
+    { id: 'sw-hario', valve: { close: 0, open: 120 }, name: 'Imersie simplă (rețeta Hario)', dose: 20, water: 240, temp: 93, time: 180, timeText: '~3:00', grind: 'mediu-fin',
       steps: 'Supapa închisă. Torni toată apa dintr-o dată, să se ude toată cafeaua. Aștepți 2 minute, apoi deschizi supapa și lași să se scurgă.' },
-    { id: 'sw-fukahori', name: 'Emi Fukahori, campioană mondială', dose: 14, water: 200, temp: 93, time: 140, timeText: '~2:20', grind: 'mediu',
+    { id: 'sw-fukahori', valve: { close: 0, open: 30 }, name: 'Emi Fukahori, campioană mondială', dose: 14, water: 200, temp: 93, time: 140, timeText: '~2:20', grind: 'mediu',
       steps: 'Supapa închisă: bloom cu 50 g, 30 s. Deschizi supapa și torni restul de 150 g dintr-o singură turnare. Gata pe la 2:20.' },
-    { id: 'sw-bloom-inchis', name: 'Bloom cu supapa închisă, apoi ca la V60', dose: 15, water: 250, temp: 94, time: 180, timeText: '~3:00', grind: 'mediu-fin',
+    { id: 'sw-bloom-inchis', valve: { close: 0, open: 45 }, name: 'Bloom cu supapa închisă, apoi ca la V60', dose: 15, water: 250, temp: 94, time: 180, timeText: '~3:00', grind: 'mediu-fin',
       steps: 'Supapa închisă: bloom cu 45 g și swirl, 45 s. Deschizi supapa. Până la 150 g pe la 1:00, până la 250 g pe la 1:30. Bloom-ul în imersie ude uniform toată cafeaua.' },
-    { id: 'sw-perc-imersie', name: 'Turnare, apoi imersie la final', dose: 15, water: 240, temp: 94, time: 195, timeText: '~3:15', grind: 'mediu',
+    { id: 'sw-perc-imersie', valve: { close: 75, open: 150 }, name: 'Turnare, apoi imersie la final', dose: 15, water: 240, temp: 94, time: 195, timeText: '~3:15', grind: 'mediu',
       steps: 'Supapa deschisă: bloom cu 40 g, 40 s. Până la 140 g pe la 0:55. La 1:15 închizi supapa și torni până la 240 g. La 2:30 deschizi și lași să se scurgă.' },
-    { id: 'sw-imersie', name: 'Imersie completă, 3 minute', dose: 16, water: 256, temp: 95, time: 225, timeText: '~3:45', grind: 'mediu',
+    { id: 'sw-imersie', valve: { close: 0, open: 180 }, name: 'Imersie completă, 3 minute', dose: 16, water: 256, temp: 95, time: 225, timeText: '~3:45', grind: 'mediu',
       steps: 'Supapa închisă. Toarnă toată apa și amestecă ușor, să nu rămână cafea uscată. La 3:00 faci un swirl și deschizi supapa. Cel mai iertător mod: iese la fel aproape de fiecare dată.' },
-    { id: 'sw-deschis', name: 'Supapa mereu deschisă (ca un V60)', dose: 15, water: 250, temp: 94, time: 180, timeText: '~3:00', grind: 'mediu-fin',
+    { id: 'sw-deschis', valve: null, name: 'Supapa mereu deschisă (ca un V60)', dose: 15, water: 250, temp: 94, time: 180, timeText: '~3:00', grind: 'mediu-fin',
       steps: 'Cu supapa deschisă tot timpul, Switch-ul e un V60 obișnuit, deci merge orice rețetă de V60. Bloom cu 50 g, 45 s, apoi până la 150 g și până la 250 g. Swirl la final.' },
-    { id: 'sw-mica', name: 'Doză mică (o ceașcă)', dose: 12, water: 200, temp: 94, time: 165, timeText: '~2:45', grind: 'mediu-fin',
+    { id: 'sw-mica', valve: { close: 0, open: 90 }, name: 'Doză mică (o ceașcă)', dose: 12, water: 200, temp: 94, time: 165, timeText: '~2:45', grind: 'mediu-fin',
       steps: 'Supapa închisă. Toarnă toată apa și amestecă ușor. La 1:30 deschizi supapa. La doze mici imersia ajută: prin stratul subțire de cafea apa ar trece prea repede.' },
-    { id: 'sw-mare', name: 'Cană mare (2 persoane)', dose: 25, water: 400, temp: 94, time: 225, timeText: '~3:45', grind: 'mediu',
+    { id: 'sw-mare', valve: { close: 90, open: 135 }, name: 'Cană mare (2 persoane)', dose: 25, water: 400, temp: 94, time: 225, timeText: '~3:45', grind: 'mediu',
       steps: 'Supapa deschisă: bloom cu 75 g, 45 s, apoi până la 250 g pe la 1:30. Închizi supapa și torni restul de 150 g. După 45 s deschizi. Așa nu se umple conul peste margine.' },
-    { id: 'sw-naturale', name: 'Pentru cafele naturale și fermentate', dose: 15, water: 250, temp: 91, tempText: '90–92°C', time: 165, timeText: '~2:45', grind: 'puțin mai grosier',
+    { id: 'sw-naturale', valve: { close: 60, open: 105 }, name: 'Pentru cafele naturale și fermentate', dose: 15, water: 250, temp: 91, tempText: '90–92°C', time: 165, timeText: '~2:45', grind: 'puțin mai grosier',
       steps: 'Supapa deschisă: bloom cu 50 g, 40 s, apoi până la 150 g. Închizi supapa, torni până la 250 g, aștepți 30 s și deschizi. Fără swirl la final, ca să nu iasă astringent.' },
-    { id: 'sw-inchisa', name: 'Prăjire medie sau închisă', dose: 16, water: 250, temp: 88, tempText: '87–89°C', time: 180, timeText: '~3:00', grind: 'mediu-grosier',
+    { id: 'sw-inchisa', valve: { close: 0, open: 120 }, name: 'Prăjire medie sau închisă', dose: 16, water: 250, temp: 88, tempText: '87–89°C', time: 180, timeText: '~3:00', grind: 'mediu-grosier',
       steps: 'Supapa închisă. Toarnă toată apa și amestecă scurt. La 2:00 deschizi supapa. Apa mai rece și imersia scurtă țin amăreala în frâu.' },
-    { id: 'sw-foarte-deschisa', name: 'Prăjire foarte deschisă', dose: 15, water: 250, temp: 99, time: 210, timeText: '~3:30', grind: 'mai fin',
+    { id: 'sw-foarte-deschisa', valve: { close: 0, open: 135 }, name: 'Prăjire foarte deschisă', dose: 15, water: 250, temp: 99, time: 210, timeText: '~3:30', grind: 'mai fin',
       steps: 'Supapa închisă: bloom cu 50 g și amestecă, 45 s. Torni până la 250 g. La 2:15 deschizi supapa. Apa cât mai fierbinte; încălzește bine conul și carafa înainte.' },
-    { id: 'sw-gheata', name: 'Switch cu gheață', dose: 20, water: 150, outText: '150 g + 150 g gheață', temp: 95, time: 150, timeText: '~2:30', grind: 'mai fin decât de obicei',
+    { id: 'sw-gheata', valve: { close: 0, open: 90 }, name: 'Switch cu gheață', dose: 20, water: 150, outText: '150 g + 150 g gheață', temp: 95, time: 150, timeText: '~2:30', grind: 'mai fin decât de obicei',
       steps: 'Pune 150 g de gheață în carafă. Supapa închisă: toarnă 150 g și amestecă ușor. La 1:30 deschizi supapa, direct peste gheață. Amestecă până se topește gheața.' },
-    { id: 'sw-cold-brew', name: 'Cold brew peste noapte', dose: 30, water: 300, temp: null, tempText: 'apă rece', time: null, timeText: '12–16 ore la frigider', grind: 'grosier',
+    { id: 'sw-cold-brew', valve: { close: 0, open: null }, name: 'Cold brew peste noapte', dose: 30, water: 300, temp: null, tempText: 'apă rece', time: null, timeText: '12–16 ore la frigider', grind: 'grosier',
       steps: 'Supapa închisă, cu Switch-ul pe un pahar. Pui cafeaua și apa rece și amesteci să se ude toată. Acoperi și lași la frigider 12–16 ore. Deschizi supapa și lași să se scurgă. Bei așa sau cu puțină apă ori lapte.' },
-    { id: 'sw-concentrat', name: 'Concentrat pentru lapte sau tonic', dose: 20, water: 200, temp: 94, time: 150, timeText: '~2:30', grind: 'mediu-fin',
+    { id: 'sw-concentrat', valve: { close: 0, open: 90 }, name: 'Concentrat pentru lapte sau tonic', dose: 20, water: 200, temp: 94, time: 150, timeText: '~2:30', grind: 'mediu-fin',
       steps: 'Supapa închisă. Toarnă toată apa și amestecă. La 1:30 deschizi supapa. Completezi cu lapte spumat, sau cu tonic și gheață.' },
   ],
 
@@ -255,5 +256,5 @@ export function recipeFacts(r: BrewRecipe): string[] {
   const out = to ? `${fmtNum(r.dose)} g → ${to}` : `${fmtNum(r.dose)} g`;
   const temp = r.tempText ?? (r.temp != null ? `${fmtNum(r.temp)}°C` : '');
   const time = r.timeText ?? (r.time != null ? formatTime(r.time) : '');
-  return [out, temp, r.grind, time].filter(Boolean);
+  return [out, temp, r.grind, time, valveLabel(r.valve)].filter(Boolean);
 }

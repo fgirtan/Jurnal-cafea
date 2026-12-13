@@ -88,6 +88,14 @@ export interface Recipe {
   grindSetting?: string; // treapta de pe râșnița aceea
   base?: string; // rețeta de la care ai pornit
   createdAt?: number;
+  valve?: Valve | null; // V60 Switch; null = supapa deschisă tot timpul
+}
+
+/** Supapa de la V60 Switch: când o închizi și când o deschizi, în secunde de la începutul preparatului. */
+export interface Valve {
+  close: number | null; // 0 = închisă de la început; null = nenotat (dacă e notată deschiderea, înseamnă tot 0)
+  open: number | null;
+  temp?: number | null; // °C, apa turnată pentru imersie, dacă e alta decât la început
 }
 
 /** Ce schimbi data viitoare, față de preparatul ăsta. */
@@ -97,6 +105,7 @@ export interface NextTime {
   out?: number; // g de apă (la espresso: yield)
   temp?: number; // °C
   time?: number; // secunde
+  steep?: number; // secunde în plus sau în minus la imersie (V60 Switch)
   note?: string;
 }
 
@@ -124,6 +133,7 @@ export interface Brew {
   milk?: Milk | null; // doar la espresso
   basket?: string; // doar la espresso: filtrul (sita) din portafiltru
   wdt?: boolean | null; // doar la espresso: ai folosit WDT (null = nenotat)
+  valve?: Valve | null; // doar la V60 Switch: când ai închis și deschis supapa
   recipe?: string | null; // id-ul rețetei de pornire (inclusă sau a ta)
   next?: NextTime | null; // ce ți-ai propus să schimbi data viitoare
   notes: string;

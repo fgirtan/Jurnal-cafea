@@ -5,7 +5,7 @@ import { Chip, DurationInput, Empty, Field, Icon, PageHeader } from '../componen
 import { go } from '../router';
 import { METHOD_INFO, OPTIONAL_METHODS, methodInfo } from '../methods';
 import { findRecipe, grindText, isOwnRecipe, ownRecipes, ownerOf, recipeFacts, recipeType, recipesFor, type BrewRecipe } from '../recipes';
-import type { MethodType, Recipe } from '../types';
+import type { MethodType, Recipe, Valve } from '../types';
 import { fmtNum, num, parseTime, uid } from '../util';
 
 const INTRO = 'Puncte de plecare. Râșnițele diferă, așa că gradul de râșnire îl alegi tu după descriere, apoi îl reglezi după gust.';
@@ -168,6 +168,9 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
   const [grinderId, setGrinderId] = useState(existing ? existing.grinderId ?? '' : lastGrinder);
   const [setting, setSetting] = useState(existing?.grindSetting ?? '');
   const [steps, setSteps] = useState(src?.steps ?? '');
+  const [valveClose, setValveClose] = useState(src?.valve?.close == null ? '' : String(src.valve.close));
+  const [valveOpen, setValveOpen] = useState(src?.valve?.open == null ? '' : String(src.valve.open));
+  const [steepTemp, setSteepTemp] = useState(s(src?.valve?.temp));
   const [error, setError] = useState('');
   const backTo = `/recipes/${type}`;
 
@@ -204,6 +207,11 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
     if (d == null) return setError('Completează doza.');
     const t = parseTime(time);
     if (time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
+    const close = parseTime(valveClose);
+    const open = parseTime(valveOpen);
+    const st = num(steepTemp);
+    if (close != null && open != null && open <= close) return setError('Supapa se deschide după ce o închizi: verifică cele două momente.');
+    const valve: Valve | null = close == null && open == null && st == null ? null : { close, open, temp: st };
     const r: Recipe = {
       id: existing?.id ?? `my-${uid()}`,
       name: name.trim(),
@@ -216,6 +224,7 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
       ...(grinderId ? { grinderId } : {}),
       ...(setting.trim() ? { grindSetting: setting.trim() } : {}),
       steps: steps.trim(),
+      ...(info.valve ? { valve } : {}),
       ...(existing?.base ?? from?.id ? { base: existing?.base ?? from?.id } : {}),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -260,6 +269,19 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
           <Field label="Grad de râșnire" hint={grinder?.scale || 'sau o descriere'} wide>
             <input value={setting} onInput={(e) => setSetting((e.target as HTMLInputElement).value)} placeholder={src?.grind || info.grindHint} />
           </Field>
+          {info.valve && (
+            <>
+              <Field label="Închizi supapa la" hint="0:00 = de la început; gol = deschisă tot timpul" wide>
+                <DurationInput label="Închizi supapa la" value={valveClose} onChange={setValveClose} />
+              </Field>
+              <Field label="Deschizi supapa la" wide>
+                <DurationInput label="Deschizi supapa la" value={valveOpen} onChange={setValveOpen} />
+              </Field>
+              <Field label="Temperatura la imersie" hint="°C, opțional">
+                <input inputMode="decimal" value={steepTemp} onInput={(e) => setSteepTemp((e.target as HTMLInputElement).value)} />
+              </Field>
+            </>
+          )}
           <Field label="Pași" wide>
             <textarea rows={5} value={steps} onInput={(e) => setSteps((e.target as HTMLTextAreaElement).value)} placeholder="ex. bloom 45 g, 40 s; apoi până la 250 g în două turnări" />
           </Field>

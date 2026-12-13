@@ -203,7 +203,7 @@ export function ProcessTag({ process }: { process: string }) {
 
 /** Durată în două căsuțe, minute și secunde, ca să meargă cu tastatura numerică (fără „:").
  *  `value` și `onChange` folosesc secunde ca text ("150"); se acceptă și "2:30" la intrare. */
-export function DurationInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function DurationInput({ value, onChange, label = 'Durată' }: { value: string; onChange: (v: string) => void; label?: string }) {
   const split = (v: string): [string, string] => {
     const t = parseTime(v);
     if (t == null) return ['', ''];
@@ -230,7 +230,7 @@ export function DurationInput({ value, onChange }: { value: string; onChange: (v
   };
 
   return (
-    <div class="duration" role="group" aria-label="Durată">
+    <div class="duration" role="group" aria-label={label}>
       <label>
         <input type="text" inputMode="numeric" pattern="[0-9]*" value={min} placeholder="0" aria-label="Minute"
           onInput={(e) => update((e.target as HTMLInputElement).value, sec)} />

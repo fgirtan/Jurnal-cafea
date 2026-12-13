@@ -1,4 +1,5 @@
-import type { Brew, MethodDefaults, MethodType, Milk } from './types';
+import type { Brew, MethodDefaults, MethodType, Milk, Valve } from './types';
+import { fmtNum, formatTime } from './util';
 
 export interface MethodInfo {
   label: string;
@@ -10,6 +11,7 @@ export interface MethodInfo {
   grindHint: string;
   milk?: boolean; // arată opțiunea de lapte
   puck?: boolean; // arată filtrul din portafiltru și WDT
+  valve?: boolean; // arată supapa (V60 Switch): când o închizi și când o deschizi
 }
 
 export const METHOD_INFO: Record<MethodType, MethodInfo> = {
@@ -41,6 +43,7 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
     timeLabel: 'Timp total',
     defaults: { dose: 15, water: 250, time: 180, temp: 93 },
     grindHint: 'mediu',
+    valve: true,
   },
   aeropress: {
     label: 'AeroPress',
@@ -149,4 +152,19 @@ export const sameBasket = (a: string, b: string) => a.trim().toLowerCase() === b
 export function puckLabel(b: Pick<Brew, 'basket' | 'wdt'>): string {
   const wdt = b.wdt === true ? 'WDT' : b.wdt === false ? 'fără WDT' : '';
   return [b.basket?.trim(), wdt].filter(Boolean).join(' · ');
+}
+
+/** Un moment din preparat, mereu ca m:ss („0:00”, „1:15”). */
+export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+
+/** „Imersie 30 s (1:15–1:45) · 70°C la imersie”, pentru jurnal și rețete. Gol dacă supapa n-a fost notată. */
+export function valveLabel(v: Valve | null | undefined): string {
+  if (!v) return '';
+  const from = v.close ?? 0;
+  let s = '';
+  if (v.open != null && v.open > from) s = from === 0 ? `Imersie ${formatTime(v.open)}` : `Imersie ${formatTime(v.open - from)} (${clock(from)}–${clock(v.open)})`;
+  else if (v.open != null) s = `Supapa ${clock(from)}–${clock(v.open)}`;
+  else if (v.close != null) s = v.close === 0 ? 'Supapa închisă de la început' : `Supapa închisă la ${clock(v.close)}`;
+  const t = v.temp != null ? `${fmtNum(v.temp)}°C la imersie` : '';
+  return [s, t].filter(Boolean).join(' · ');
 }

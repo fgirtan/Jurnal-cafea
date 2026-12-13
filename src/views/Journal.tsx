@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useData } from '../db';
 import { Cherries, Chip, Empty, PageHeader, Recipe } from '../components';
 import { clock, coffeeTitle, dayKey, dayLabel } from '../util';
-import { milkLabel, puckLabel, tasteLabel } from '../methods';
+import { milkLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
 import { findRecipe } from '../recipes';
 import type { Brew } from '../types';
 import { MoveLocalBanner } from './MoveLocal';
@@ -98,6 +98,7 @@ export function Journal() {
                           <span class="method-name">{method?.name ?? 'Metodă ștearsă'}</span>
                           {grinder && <span>{grinder.name}</span>}
                           {puckLabel(b) && <span class="puck-tag">{puckLabel(b)}</span>}
+                          {valveLabel(b.valve) && <span class="puck-tag">{valveLabel(b.valve)}</span>}
                           {b.milk && <span class="milk-tag">{milkLabel(b.milk)}</span>}
                           {findRecipe(b.recipe) && <span class="recipe-tag">{findRecipe(b.recipe)!.name}</span>}
                         </div>

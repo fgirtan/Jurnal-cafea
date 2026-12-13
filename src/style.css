@@ -2296,3 +2296,34 @@ textarea.auto {
 .own-empty {
   margin: 0;
 }
+
+/* V60 Switch: supapa */
+
+.valve {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.valve-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.valve-row .duration {
+  flex: 1;
+}
+
+.valve-row .chip {
+  flex: none;
+}
+
+.valve-sum {
+  margin: 0;
+  font-weight: 650;
+  color: var(--washed);
+}
