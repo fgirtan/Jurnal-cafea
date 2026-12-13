@@ -1,0 +1,33 @@
+{
+  "name": "jurnal-cafea",
+  "version": "1.0.0",
+  "description": "Jurnal de cafea: cafele, râșnițe, metode de preparare și istoric de extracții. PWA, datele stau local pe telefon.",
+  "scripts": {
+    "copy-ocr": "node scripts/copy-ocr.mjs",
+    "dev": "npm run copy-ocr && vite",
+    "build": "npm run copy-ocr && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "idb": "^8.0.4",
+    "preact": "^11.3.0",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0"
+  },
+  "private": true,
+  "type": "module"
+}

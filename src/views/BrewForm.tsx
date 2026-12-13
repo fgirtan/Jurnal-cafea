@@ -1,0 +1,322 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { deleteBrew, getState, saveBrew, useData } from '../db';
+import { Cherries, Chip, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
+import { back, go } from '../router';
+import { METHOD_INFO, TASTE, dialInHint } from '../methods';
+import type { Brew, Method } from '../types';
+import { coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
+import { bestBrew } from './CoffeeDetail';
+
+interface Values {
+  grinderId: string;
+  grind: string;
+  dose: string;
+  water: string;
+  yield: string;
+  time: string;
+  temp: string;
+}
+
+const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
+const timeStr = (n: number | null | undefined) => (n == null ? '' : n < 60 ? String(Math.round(n)) : formatTime(n));
+
+function valuesFrom(b: Brew): Values {
+  return { grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp) };
+}
+
+/** Pornește de la ultima rețetă cu aceeași cafea și metodă, apoi de la ultima cu metoda, apoi de la valorile metodei. */
+function suggestedValues(coffeeId: string, method: Method | undefined): Values {
+  const { brews, grinders } = getState();
+  const combo = brews.find((b) => b.coffeeId === coffeeId && b.methodId === method?.id);
+  if (combo) return valuesFrom(combo);
+  const sameMethod = brews.find((b) => b.methodId === method?.id);
+  const d = method?.defaults ?? {};
+  return {
+    grinderId: sameMethod?.grinderId ?? brews[0]?.grinderId ?? grinders[0]?.id ?? '',
+    grind: sameMethod?.grind ?? '',
+    dose: s(d.dose),
+    water: s(d.water),
+    yield: s(d.yield),
+    time: timeStr(d.time),
+    temp: s(d.temp),
+  };
+}
+
+export function BrewForm({ id, query }: { id?: string; query: URLSearchParams }) {
+  const { coffees, methods, grinders, brews } = useData();
+  const existing = id ? brews.find((b) => b.id === id) : undefined;
+
+  const [coffeeId, setCoffeeId] = useState(() => {
+    if (existing) return existing.coffeeId;
+    const q = query.get('coffee');
+    if (q) return q;
+    const last = brews.find((b) => coffees.some((c) => c.id === b.coffeeId && !c.finished));
+    return last?.coffeeId ?? coffees.find((c) => !c.finished)?.id ?? '';
+  });
+  const [methodId, setMethodId] = useState(() => {
+    if (existing) return existing.methodId;
+    const q = query.get('method');
+    if (q) return q;
+    return brews.find((b) => b.coffeeId === coffeeId)?.methodId ?? brews[0]?.methodId ?? methods[0]?.id ?? '';
+  });
+  const method = methods.find((m) => m.id === methodId);
+  const type = method?.type ?? 'other';
+  const info = METHOD_INFO[type];
+
+  const [v, setV] = useState<Values>(() => {
+    if (existing) return valuesFrom(existing);
+    const from = query.get('from') && brews.find((b) => b.id === query.get('from'));
+    return from ? valuesFrom(from) : suggestedValues(coffeeId, methods.find((m) => m.id === methodId));
+  });
+  const [rating, setRating] = useState(existing?.rating ?? 0);
+  const [taste, setTaste] = useState<number | null>(existing?.taste ?? null);
+  const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [date, setDate] = useState(toLocalInput(existing?.date ?? Date.now()));
+  const dateTouched = useRef(false);
+  const touched = useRef(Boolean(existing || query.get('from')));
+  const [error, setError] = useState('');
+
+  const upd = (k: keyof Values) => (val: string) => {
+    touched.current = true;
+    setV((x) => ({ ...x, [k]: val }));
+  };
+
+  // La cafea sau metodă nouă, propune din nou valorile, dacă nu au fost modificate de mână.
+  useEffect(() => {
+    if (!touched.current) setV(suggestedValues(coffeeId, method));
+  }, [coffeeId, methodId]);
+
+  const activeCoffees = coffees.filter((c) => !c.finished || c.id === coffeeId);
+  const combo = brews.filter((b) => b.coffeeId === coffeeId && b.methodId === methodId && b.id !== existing?.id);
+  const last = combo[0];
+  const best = bestBrew(combo);
+  const grinder = grinders.find((g) => g.id === v.grinderId);
+
+  if (coffees.length === 0) {
+    return (
+      <div class="page">
+        <PageHeader title="Preparat nou" backTo="/" />
+        <Empty title="Adaugă întâi o cafea">
+          <p>Fiecare preparat ține de o cafea, ca să-i poți urmări istoricul.</p>
+          <a class="btn primary" href="#/coffee/new">Adaugă o cafea</a>
+        </Empty>
+      </div>
+    );
+  }
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!coffeeId) return setError('Alege cafeaua.');
+    if (!methodId) return setError('Alege metoda de preparare.');
+    const t = parseTime(v.time);
+    if (v.time.trim() && t == null) return setError('Timpul nu e valid. Scrie secunde (28) sau minute:secunde (2:30).');
+    const brew: Brew = {
+      id: existing?.id ?? uid(),
+      // Câmpul are precizie de minut; dacă nu a fost modificat, păstrăm ora exactă (ordinea în jurnal).
+      date: dateTouched.current ? fromLocalInput(date) : existing?.date ?? Date.now(),
+      coffeeId,
+      methodId,
+      grinderId: v.grinderId,
+      grind: v.grind.trim(),
+      dose: num(v.dose),
+      water: info.water ? num(v.water) : null,
+      yield: num(v.yield),
+      time: t,
+      temp: num(v.temp),
+      rating,
+      taste,
+      notes: notes.trim(),
+      createdAt: existing?.createdAt ?? Date.now(),
+    };
+    await saveBrew(brew);
+    if (existing) back('/');
+    else go('/', true);
+  };
+
+  const remove = async () => {
+    if (!existing || !confirm('Ștergi acest preparat?')) return;
+    await deleteBrew(existing.id);
+    back('/');
+  };
+
+  const useRecipe = (b: Brew) => {
+    touched.current = true;
+    setV(valuesFrom(b));
+  };
+
+  const hint = dialInHint(taste, type);
+
+  return (
+    <div class="page">
+      <PageHeader title={existing ? 'Preparat' : 'Preparat nou'} backTo="/" />
+      <form class="form brew-form" onSubmit={save}>
+        <Field label="Cafea" wide>
+          <select value={coffeeId} onChange={(e) => setCoffeeId((e.target as HTMLSelectElement).value)}>
+            {!coffeeId && <option value="">Alege cafeaua</option>}
+            {activeCoffees.map((c) => (
+              <option key={c.id} value={c.id}>{coffeeTitle(c)}</option>
+            ))}
+          </select>
+        </Field>
+
+        <div class="field wide">
+          <span class="field-label">Metodă</span>
+          <div class="chips wrap" role="group" aria-label="Metodă">
+            {methods.map((m) => (
+              <Chip key={m.id} active={m.id === methodId} onClick={() => setMethodId(m.id)}>{m.name}</Chip>
+            ))}
+          </div>
+          {methods.length === 0 && <p class="small muted">Nu ai nicio metodă. <a href="#/gear">Adaugă una în Echipament.</a></p>}
+        </div>
+
+        {(last || best) && (
+          <div class="previous">
+            {last && (
+              <div class="prev-row">
+                <div>
+                  <span class="prev-label">Ultima dată, {shortDate(last.date)}</span>
+                  <Recipe brew={last} method={method} />
+                </div>
+                <button type="button" class="btn small ghost" onClick={() => useRecipe(last)}>Folosește</button>
+              </div>
+            )}
+            {best && best.id !== last?.id && (
+              <div class="prev-row">
+                <div>
+                  <span class="prev-label">Cea mai bună <Cherries value={best.rating} /></span>
+                  <Recipe brew={best} method={method} />
+                </div>
+                <button type="button" class="btn small ghost" onClick={() => useRecipe(best)}>Folosește</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div class="grid">
+          <Field label="Râșniță" wide>
+            <select value={v.grinderId} onChange={(e) => upd('grinderId')((e.target as HTMLSelectElement).value)}>
+              <option value="">Fără râșniță / cafea măcinată</option>
+              {grinders.map((g) => (
+                <option key={g.id} value={g.id}>{g.name} ({g.type === 'manual' ? 'manuală' : 'electrică'})</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Grad de râșnire" hint={grinder?.scale || info.grindHint} wide>
+            <Stepper label="gradul de râșnire" value={v.grind} onInput={upd('grind')} step={grinder?.step ?? 1} inputMode="decimal" />
+          </Field>
+          <Field label="Doză" hint="g cafea">
+            <Stepper label="doza" value={v.dose} onInput={upd('dose')} step={0.5} unit="g" />
+          </Field>
+          {info.water && (
+            <Field label="Apă" hint="g">
+              <Stepper label="apa" value={v.water} onInput={upd('water')} step={10} unit="g" />
+            </Field>
+          )}
+          <Field label={info.yieldLabel} hint={info.yieldHint}>
+            <Stepper label="yield" value={v.yield} onInput={upd('yield')} step={type === 'espresso' ? 1 : 10} unit="g" />
+          </Field>
+          <Field label="Temperatură" hint="°C">
+            <Stepper label="temperatura" value={v.temp} onInput={upd('temp')} step={1} unit="°C" />
+          </Field>
+          <Field label={info.timeLabel} hint="secunde sau m:ss" wide>
+            <Timer value={v.time} onChange={upd('time')} />
+          </Field>
+        </div>
+
+        <div class="verdict">
+          <div class="field wide">
+            <span class="field-label">Nota</span>
+            <Cherries value={rating} onChange={setRating} size="lg" />
+          </div>
+          <div class="field wide">
+            <span class="field-label">Gust</span>
+            <div class="taste-scale" role="radiogroup" aria-label="Gust">
+              {TASTE.map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={taste === t.value}
+                  class={`t${t.value}${taste === t.value ? ' active' : ''}`}
+                  onClick={() => setTaste(taste === t.value ? null : t.value)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {hint && <p class="hint">{hint}</p>}
+          </div>
+          <Field label="Note" wide>
+            <textarea rows={3} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="Ce ai simțit, ce schimbi data viitoare" />
+          </Field>
+          <Field label="Data și ora" wide>
+            <input type="datetime-local" value={date} onInput={(e) => {
+                dateTouched.current = true;
+                setDate((e.target as HTMLInputElement).value);
+              }} />
+          </Field>
+        </div>
+
+        {error && <p class="error" role="alert">{error}</p>}
+        <div class="form-actions">
+          <button class="btn primary block" type="submit">
+            <Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează preparatul'}
+          </button>
+          {existing && (
+            <>
+              <a class="btn ghost block" href={`#/brew/new?coffee=${existing.coffeeId}&method=${existing.methodId}&from=${existing.id}`}>
+                <Icon name="repeat" size={18} /> Prepară din nou la fel
+              </a>
+              <button type="button" class="btn danger block" onClick={remove}>
+                <Icon name="trash" size={18} /> Șterge preparatul
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Cronometru pentru extracție: pornești când începe curgerea, oprești și timpul se scrie singur. */
+function Timer({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const start = useRef(0);
+
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => setElapsed((Date.now() - start.current) / 1000), 100);
+    return () => clearInterval(t);
+  }, [running]);
+
+  const toggle = () => {
+    if (running) {
+      setRunning(false);
+      const sec = Math.round((Date.now() - start.current) / 1000);
+      onChange(sec < 60 ? String(sec) : formatTime(sec));
+    } else {
+      start.current = Date.now();
+      setElapsed(0);
+      setRunning(true);
+    }
+  };
+
+  const shown = running ? elapsed : null;
+  return (
+    <div class={`timer${running ? ' running' : ''}`}>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={shown != null ? (shown < 60 ? shown.toFixed(1) : formatTime(shown)) : value}
+        readOnly={running}
+        aria-label="Timp"
+        placeholder="0"
+        onInput={(e) => onChange((e.target as HTMLInputElement).value)}
+      />
+      <button type="button" class={`btn ${running ? 'danger' : 'ghost'}`} onClick={toggle}>
+        {running ? 'Oprește' : 'Cronometru'}
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,62 @@
+import { useData } from './db';
+import { useRoute } from './router';
+import { Icon } from './components';
+import { Journal } from './views/Journal';
+import { Coffees } from './views/Coffees';
+import { CoffeeForm } from './views/CoffeeForm';
+import { CoffeeDetail } from './views/CoffeeDetail';
+import { BrewForm } from './views/BrewForm';
+import { Gear, GrinderForm, MethodForm } from './views/Gear';
+import { Settings } from './views/Settings';
+
+export function App() {
+  const { ready } = useData();
+  const { path, query } = useRoute();
+  if (!ready) return <div class="loading" aria-busy="true" />;
+
+  const [a, b, c] = path;
+  let view;
+  let tab = a ?? '';
+  if (!a) view = <Journal />;
+  else if (a === 'brew') view = <BrewForm key={`${b}?${query}`} id={b === 'new' ? undefined : b} query={query} />;
+  else if (a === 'coffees') view = <Coffees />;
+  else if (a === 'coffee' && b === 'new') view = <CoffeeForm key="new" />;
+  else if (a === 'coffee' && c === 'edit') view = <CoffeeForm key={b} id={b} />;
+  else if (a === 'coffee' && b) view = <CoffeeDetail id={b} />;
+  else if (a === 'gear') view = <Gear />;
+  else if (a === 'grinder') view = <GrinderForm key={b} id={b === 'new' ? undefined : b} />;
+  else if (a === 'method') view = <MethodForm key={b} id={b === 'new' ? undefined : b} />;
+  else if (a === 'settings') view = <Settings />;
+  else view = <Journal />;
+
+  if (a === 'coffee') tab = 'coffees';
+  if (a === 'grinder' || a === 'method') tab = 'gear';
+
+  return (
+    <>
+      <main>{view}</main>
+      <nav class="tabbar" aria-label="Navigare">
+        <a href="#/" class={tab === '' ? 'active' : ''} aria-current={tab === '' ? 'page' : undefined}>
+          <Icon name="journal" />
+          <span>Jurnal</span>
+        </a>
+        <a href="#/coffees" class={tab === 'coffees' ? 'active' : ''} aria-current={tab === 'coffees' ? 'page' : undefined}>
+          <Icon name="bag" />
+          <span>Cafele</span>
+        </a>
+        <a href="#/brew/new" class={`brew-cta${tab === 'brew' ? ' active' : ''}`} aria-label="Notează un preparat">
+          <span class="cta-disc"><Icon name="plus" size={26} /></span>
+          <span>Prepară</span>
+        </a>
+        <a href="#/gear" class={tab === 'gear' ? 'active' : ''} aria-current={tab === 'gear' ? 'page' : undefined}>
+          <Icon name="grinder" />
+          <span>Echipament</span>
+        </a>
+        <a href="#/settings" class={tab === 'settings' ? 'active' : ''} aria-current={tab === 'settings' ? 'page' : undefined}>
+          <Icon name="settings" />
+          <span>Setări</span>
+        </a>
+      </nav>
+    </>
+  );
+}

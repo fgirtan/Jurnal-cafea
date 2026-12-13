@@ -1,0 +1,253 @@
+import { useState } from 'preact/hooks';
+import { deleteGrinder, deleteMethod, getState, saveGrinder, saveMethod, useData } from '../db';
+import { Empty, Field, Icon, PageHeader } from '../components';
+import { go } from '../router';
+import { BUILTIN_METHODS, METHOD_INFO } from '../methods';
+import type { Grinder, GrinderType, Method, MethodType } from '../types';
+import { fmtNum, formatTime, num, parseTime, uid } from '../util';
+
+export function Gear() {
+  const { grinders, methods, brews } = useData();
+  const uses = (pred: (b: { grinderId: string; methodId: string }) => boolean) => brews.filter(pred).length;
+  const missing = BUILTIN_METHODS.filter((t) => !methods.some((m) => m.type === t));
+
+  const addMissing = async () => {
+    const now = Date.now();
+    for (const [i, type] of missing.entries()) {
+      await saveMethod({ id: uid(), type, name: METHOD_INFO[type].label, notes: '', defaults: { ...METHOD_INFO[type].defaults }, createdAt: now + i });
+    }
+  };
+
+  return (
+    <div class="page">
+      <PageHeader title="Echipament" />
+
+      <section class="gear-section">
+        <header class="gear-head">
+          <h2 class="section-title">Râșnițe</h2>
+          <a class="btn small ghost" href="#/grinder/new"><Icon name="plus" size={16} /> Adaugă</a>
+        </header>
+        {grinders.length === 0 ? (
+          <Empty title="Nicio râșniță">
+            <p>Adaugă râșnița, manuală sau electrică, ca să știi la ce treaptă ai măcinat fiecare cafea.</p>
+            <a class="btn primary" href="#/grinder/new">Adaugă o râșniță</a>
+          </Empty>
+        ) : (
+          <ul class="gear-list">
+            {grinders.map((g) => {
+              const n = uses((b) => b.grinderId === g.id);
+              return (
+                <li key={g.id}>
+                  <a class="gear-row" href={`#/grinder/${g.id}`}>
+                    <span class={`gear-kind ${g.type}`}>{g.type === 'manual' ? 'Manuală' : 'Electrică'}</span>
+                    <span class="gear-name">{g.name}</span>
+                    <span class="muted small">{n === 1 ? '1 preparat' : `${n} preparate`}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section class="gear-section">
+        <header class="gear-head">
+          <h2 class="section-title">Metode de preparare</h2>
+          <a class="btn small ghost" href="#/method/new"><Icon name="plus" size={16} /> Adaugă</a>
+        </header>
+        <ul class="gear-list">
+          {methods.map((m) => {
+            const n = uses((b) => b.methodId === m.id);
+            const d = m.defaults;
+            return (
+              <li key={m.id}>
+                <a class="gear-row" href={`#/method/${m.id}`}>
+                  <span class="gear-kind">{METHOD_INFO[m.type].label}</span>
+                  <span class="gear-name">{m.name}</span>
+                  <span class="muted small">
+                    {[d.dose && `${fmtNum(d.dose)} g`, d.water && `${fmtNum(d.water)} g apă`, d.yield && `${fmtNum(d.yield)} g yield`, d.time && formatTime(d.time)].filter(Boolean).join(', ')}
+                    {n > 0 && ` (${n})`}
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        {missing.length > 0 && (
+          <button type="button" class="link-btn" onClick={addMissing}>
+            Adaugă metodele standard care lipsesc: {missing.map((t) => METHOD_INFO[t].label).join(', ')}
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export function GrinderForm({ id }: { id?: string }) {
+  const existing = id ? getState().grinders.find((g) => g.id === id) : undefined;
+  const [name, setName] = useState(existing?.name ?? '');
+  const [type, setType] = useState<GrinderType>(existing?.type ?? 'manual');
+  const [scale, setScale] = useState(existing?.scale ?? '');
+  const [step, setStep] = useState(String(existing?.step ?? 1));
+  const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [error, setError] = useState('');
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!name.trim()) return setError('Scrie numele râșniței.');
+    const g: Grinder = {
+      id: existing?.id ?? uid(),
+      name: name.trim(),
+      type,
+      scale: scale.trim(),
+      step: num(step) || 1,
+      notes: notes.trim(),
+      createdAt: existing?.createdAt ?? Date.now(),
+    };
+    await saveGrinder(g);
+    go('/gear', true);
+  };
+
+  const remove = async () => {
+    if (!existing) return;
+    const n = getState().brews.filter((b) => b.grinderId === existing.id).length;
+    if (!confirm(n ? `Ștergi râșnița? Cele ${n} preparate rămân, dar fără râșniță.` : 'Ștergi râșnița?')) return;
+    await deleteGrinder(existing.id);
+    go('/gear', true);
+  };
+
+  return (
+    <div class="page">
+      <PageHeader title={existing ? 'Râșniță' : 'Râșniță nouă'} backTo="/gear" />
+      <form class="form" onSubmit={save}>
+        <div class="grid">
+          <Field label="Nume" wide>
+            <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Marca și modelul" />
+          </Field>
+          <div class="field wide">
+            <span class="field-label">Tip</span>
+            <div class="segmented" role="radiogroup" aria-label="Tip râșniță">
+              {(['manual', 'electric'] as const).map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={type === t} class={type === t ? 'active' : ''} onClick={() => setType(t)}>
+                  {t === 'manual' ? 'Manuală' : 'Electrică'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Field label="Cum se numesc treptele" hint="opțional">
+            <input value={scale} onInput={(e) => setScale((e.target as HTMLInputElement).value)} placeholder={type === 'manual' ? 'clicuri' : 'trepte 1–40'} />
+          </Field>
+          <Field label="Pas la +/−">
+            <input inputMode="decimal" value={step} onInput={(e) => setStep((e.target as HTMLInputElement).value)} />
+          </Field>
+          <Field label="Note" wide>
+            <textarea rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="ex. zero calibrat cu pietrele lipite" />
+          </Field>
+        </div>
+        {error && <p class="error" role="alert">{error}</p>}
+        <div class="form-actions">
+          <button class="btn primary block" type="submit"><Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează râșnița'}</button>
+          {existing && <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> Șterge râșnița</button>}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function MethodForm({ id }: { id?: string }) {
+  const existing = id ? getState().methods.find((m) => m.id === id) : undefined;
+  const [type, setType] = useState<MethodType>(existing?.type ?? 'v60');
+  const [name, setName] = useState(existing?.name ?? '');
+  const [notes, setNotes] = useState(existing?.notes ?? '');
+  const d = existing?.defaults ?? METHOD_INFO[type].defaults;
+  const [dose, setDose] = useState(fmtNum(d.dose));
+  const [water, setWater] = useState(fmtNum(d.water));
+  const [yld, setYield] = useState(fmtNum(d.yield));
+  const [time, setTime] = useState(d.time ? formatTime(d.time).replace(' s', '') : '');
+  const [temp, setTemp] = useState(fmtNum(d.temp));
+  const [error, setError] = useState('');
+  const info = METHOD_INFO[type];
+
+  const pickType = (t: MethodType) => {
+    setType(t);
+    if (!existing) {
+      const nd = METHOD_INFO[t].defaults;
+      setDose(fmtNum(nd.dose));
+      setWater(fmtNum(nd.water));
+      setYield(fmtNum(nd.yield));
+      setTime(nd.time ? formatTime(nd.time).replace(' s', '') : '');
+      setTemp(fmtNum(nd.temp));
+    }
+  };
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    const t = parseTime(time);
+    if (time.trim() && t == null) return setError('Timpul nu e valid. Scrie secunde (28) sau minute:secunde (2:30).');
+    const m: Method = {
+      id: existing?.id ?? uid(),
+      type,
+      name: name.trim() || info.label,
+      notes: notes.trim(),
+      defaults: {
+        dose: num(dose) ?? undefined,
+        water: info.water ? num(water) ?? undefined : undefined,
+        yield: num(yld) ?? undefined,
+        time: t ?? undefined,
+        temp: num(temp) ?? undefined,
+      },
+      createdAt: existing?.createdAt ?? Date.now(),
+    };
+    await saveMethod(m);
+    go('/gear', true);
+  };
+
+  const remove = async () => {
+    if (!existing) return;
+    const n = getState().brews.filter((b) => b.methodId === existing.id).length;
+    if (n > 0) {
+      alert(`Metoda are ${n} preparate în jurnal. Șterge-le întâi sau păstrează metoda.`);
+      return;
+    }
+    if (!confirm('Ștergi metoda?')) return;
+    await deleteMethod(existing.id);
+    go('/gear', true);
+  };
+
+  return (
+    <div class="page">
+      <PageHeader title={existing ? 'Metodă' : 'Metodă nouă'} backTo="/gear" />
+      <form class="form" onSubmit={save}>
+        <div class="field wide">
+          <span class="field-label">Tip</span>
+          <div class="chips wrap" role="radiogroup" aria-label="Tip metodă">
+            {(Object.keys(METHOD_INFO) as MethodType[]).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={type === t} class={`chip${type === t ? ' active' : ''}`} onClick={() => pickType(t)}>
+                {METHOD_INFO[t].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="grid">
+          <Field label="Nume" hint="cum apare în jurnal" wide>
+            <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder={info.label} />
+          </Field>
+          <p class="small muted wide">Valorile de pornire pentru un preparat nou, când nu există încă unul cu aceeași cafea.</p>
+          <Field label="Doză" hint="g"><input inputMode="decimal" value={dose} onInput={(e) => setDose((e.target as HTMLInputElement).value)} /></Field>
+          {info.water && <Field label="Apă" hint="g"><input inputMode="decimal" value={water} onInput={(e) => setWater((e.target as HTMLInputElement).value)} /></Field>}
+          <Field label="Yield" hint="g"><input inputMode="decimal" value={yld} onInput={(e) => setYield((e.target as HTMLInputElement).value)} /></Field>
+          <Field label="Timp" hint="s sau m:ss"><input inputMode="numeric" value={time} onInput={(e) => setTime((e.target as HTMLInputElement).value)} /></Field>
+          <Field label="Temperatură" hint="°C"><input inputMode="decimal" value={temp} onInput={(e) => setTemp((e.target as HTMLInputElement).value)} /></Field>
+          <Field label="Note" wide>
+            <textarea rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="ex. bloom 40 g, 3 turnări" />
+          </Field>
+        </div>
+        {error && <p class="error" role="alert">{error}</p>}
+        <div class="form-actions">
+          <button class="btn primary block" type="submit"><Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează metoda'}</button>
+          {existing && <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> Șterge metoda</button>}
+        </div>
+      </form>
+    </div>
+  );
+}
