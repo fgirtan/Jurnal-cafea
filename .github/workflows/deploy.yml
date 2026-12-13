@@ -24,6 +24,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Testele din browser (tests/): dacă pică unul, versiunea nu se publică.
+      - name: Browserul pentru teste
+        run: npx playwright install --with-deps chromium
+      - name: Deno, pentru funcția de alarme
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Teste
+        run: npm test
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/

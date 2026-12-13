@@ -7,7 +7,8 @@
     "dev": "npm run copy-ocr && vite",
     "build": "npm run copy-ocr && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "test": "node tests/run.mjs"
   },
   "keywords": [],
   "author": "",
@@ -26,6 +27,9 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
+    "http_ece": "^1.2.1",
+    "playwright": "^1.63.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-pwa": "^2.0.0"
