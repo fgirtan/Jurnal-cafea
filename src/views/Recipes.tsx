@@ -7,6 +7,7 @@ import { METHOD_INFO, OPTIONAL_METHODS, methodInfo } from '../methods';
 import { findRecipe, grindText, isOwnRecipe, ownRecipes, ownerOf, recipeFacts, recipeType, recipesFor, type BrewRecipe } from '../recipes';
 import type { MethodType, Recipe, Valve } from '../types';
 import { deNum, fmtNum, num, parseTime, uid } from '../util';
+import { guideRatio, guideText, parseGuide, scaleGuide } from '../guide';
 
 const INTRO = 'Puncte de plecare. Râșnițele diferă, așa că gradul de râșnire îl alegi tu după descriere, apoi îl reglezi după gust.';
 
@@ -169,6 +170,8 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
   const [grinderId, setGrinderId] = useState(existing ? existing.grinderId ?? '' : lastGrinder);
   const [setting, setSetting] = useState(existing?.grindSetting ?? '');
   const [steps, setSteps] = useState(src?.steps ?? '');
+  const [startGuide] = useState(() => guideText(src));
+  const [guide, setGuide] = useState(startGuide);
   const [valveClose, setValveClose] = useState(src?.valve?.close == null ? '' : String(src.valve.close));
   const [valveOpen, setValveOpen] = useState(src?.valve?.open == null ? '' : String(src.valve.open));
   const [steepTemp, setSteepTemp] = useState(s(src?.valve?.temp));
@@ -213,6 +216,11 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
     const st = num(steepTemp);
     if (close != null && open != null && open <= close) return setError('Supapa se deschide după ce o închizi: verifică cele două momente.');
     const valve: Valve | null = close == null && open == null && st == null ? null : { close, open, temp: st };
+    const g = guide.trim();
+    const noTime = g.split('\n').map((l) => l.trim()).filter((l) => l && parseGuide(l).length === 0);
+    if (noTime.length) return setError(`Fiecare pas cu timp începe cu momentul, ex. „0:45 Toarnă până la 150 g”. Verifică: „${noTime[0]}”.`);
+    // Pașii neschimbați urmează cantitatea: la altă apă, gramele se recalculează.
+    const finalGuide = src && g === startGuide.trim() ? scaleGuide(g, guideRatio(src, espresso ? '' : water, dose)) : g ? scaleGuide(g, 1) : '';
     const r: Recipe = {
       id: existing?.id ?? `my-${uid()}`,
       name: name.trim(),
@@ -225,6 +233,7 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
       ...(grinderId ? { grinderId } : {}),
       ...(setting.trim() ? { grindSetting: setting.trim() } : {}),
       steps: steps.trim(),
+      ...(finalGuide ? { guide: finalGuide } : {}),
       ...(info.valve ? { valve } : {}),
       ...(existing?.base ?? from?.id ? { base: existing?.base ?? from?.id } : {}),
       createdAt: existing?.createdAt ?? Date.now(),
@@ -286,6 +295,12 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
           <Field label="Pași" wide>
             <textarea rows={5} value={steps} onInput={(e) => setSteps((e.target as HTMLTextAreaElement).value)} placeholder="ex. bloom 45 g, 40 s; apoi până la 250 g în două turnări" />
           </Field>
+          {type !== 'espresso' && (
+            <Field label="Pași cu timp" hint="pentru cronometru, câte unul pe rând" wide>
+              <textarea rows={5} class="guide-input" value={guide} onInput={(e) => setGuide((e.target as HTMLTextAreaElement).value)}
+                placeholder={'0:00 Bloom: toarnă 45 g\n0:45 Toarnă până la 150 g\n1:15 Toarnă până la 250 g'} />
+            </Field>
+          )}
         </div>
         {error && <p class="error" role="alert">{error}</p>}
         <div class="form-actions">

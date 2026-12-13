@@ -45,3 +45,22 @@ export function done(errors = []) {
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
   process.exit(fails ? 1 : 0);
 }
+
+/** Verifică ecranul curent cu axe (contrast și structură), în tema deschisă și în cea închisă. */
+export async function axeCheck(page, name) {
+  const { readFileSync } = await import('node:fs');
+  const { createRequire } = await import('node:module');
+  const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300); // culorile butoanelor au o tranziție scurtă
+    if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ content: axe });
+    const bad = await page.evaluate(async () => {
+      const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'] });
+      return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical' || v.id === 'empty-heading')
+        .map((v) => `${v.id} ×${v.nodes.length}: ${v.nodes[0].target.join(' ')}`);
+    });
+    check(`axe ${scheme}: ${name}`, bad.length === 0, bad.join(' | '));
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+}

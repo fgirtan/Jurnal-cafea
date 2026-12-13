@@ -85,6 +85,7 @@ export interface Recipe {
   tempText?: string;
   timeText?: string;
   steps: string;
+  guide?: string; // pașii cu timp pentru cronometru, „0:45 Toarnă până la 100 g”, câte unul pe rând (la cele incluse: src/guide.ts)
   // Doar la rețetele tale:
   grinderId?: string; // râșnița cu care ai făcut-o
   grindSetting?: string; // treapta de pe râșnița aceea

@@ -58,7 +58,7 @@ await page.waitForTimeout(200);
 check('Switch: câmpurile supapei', await page.isVisible('.valve'));
 check('Switch: rândul „Imersie” la Data viitoare', await page.isVisible('[aria-label="Data viitoare: imersie"]'));
 await pickRecipe('Tetsu Kasuya, hibrid');
-const k = { close: await dur('Închizi supapa la'), open: await dur('Deschizi supapa la'), temp: await page.inputValue('input[aria-label="temperatura la imersie"]'), total: await dur('Durată') };
+const k = { close: await dur('Închizi supapa la'), open: await dur('Deschizi supapa la'), temp: await page.inputValue('input[aria-label="temperatura la imersie"]'), total: (await page.locator('.timer .duration input').evaluateAll((els) => els.map((e) => e.value))).join(':') };
 check('Kasuya: închizi 1:15, deschizi 1:45, 70°C la imersie, total 3:00', k.close === '1:15' && k.open === '1:45' && k.temp === '70' && k.total === '3:0', JSON.stringify(k));
 check('rezumatul imersiei', (await page.textContent('.valve-sum'))?.trim() === 'Imersie 30 s (1:15–1:45)', await page.textContent('.valve-sum'));
 const facts = await page.locator('.chosen-recipe .recipe-facts span').allTextContents();

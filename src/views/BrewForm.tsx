@@ -1,132 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
-import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
+import { Cherries, Chip, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
-import { FLAVORS, methodInfo, MILK_DRINKS, MILK_TYPES, TASTE, clock, dialInHint, sameBasket, valveLabel } from '../methods';
-import type { Brew, Method, MethodType, NextTime, Recipe as OwnRecipe, Valve } from '../types';
-import { clock as timeOfDay, coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
+import { FLAVORS, methodInfo, MILK_DRINKS, TASTE, dialInHint, sameBasket } from '../methods';
+import type { Brew, NextTime, Recipe as OwnRecipe } from '../types';
+import { clock as timeOfDay, coffeeTitle, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { clearDraft, loadDraft, saveDraft } from '../draft';
 import { bestBrew } from './CoffeeDetail';
 import { RecipeCard, RecipeSheet } from './Recipes';
 import { allRecipesFor, findRecipe, grindText, isOwnRecipe, ownerOf, recipeType, type BrewRecipe } from '../recipes';
-import { applyNext, cleanNext, nextLabels, nextSteps, suggestedGrind } from '../nexttime';
-
-interface Values {
-  grinderId: string;
-  grind: string;
-  dose: string;
-  water: string;
-  yield: string;
-  time: string;
-  temp: string;
-  milkOn: boolean;
-  milkDrink: string;
-  milkType: string;
-  milkAmount: string;
-  basket: string;
-  wdt: boolean | null;
-  valveClose: string; // secunde
-  valveOpen: string; // secunde
-  steepTemp: string;
-}
-
-const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
-const timeStr = (n: number | null | undefined) => (n == null ? '' : String(Math.round(n)));
-
-function valuesFrom(b: Brew): Values {
-  return {
-    grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp),
-    milkOn: Boolean(b.milk), milkDrink: b.milk?.drink ?? '', milkType: b.milk?.type ?? '', milkAmount: s(b.milk?.amount),
-    basket: b.basket ?? '', wdt: b.wdt ?? null,
-    ...valveValues(b.valve),
-  };
-}
-
-function valveValues(vl: Valve | null | undefined): Pick<Values, 'valveClose' | 'valveOpen' | 'steepTemp'> {
-  return { valveClose: timeStr(vl?.close), valveOpen: timeStr(vl?.open), steepTemp: s(vl?.temp) };
-}
-
-/** Supapa din formular; null dacă n-ai notat nimic (a stat deschisă, ca la V60). */
-function valveFrom(v: Values): Valve | null {
-  const close = parseTime(v.valveClose);
-  const open = parseTime(v.valveOpen);
-  const temp = num(v.steepTemp);
-  return close == null && open == null && temp == null ? null : { close, open, temp };
-}
-
-/** Valorile rețetei peste cele propuse. La cele incluse râșnița și gradul rămân ale tale; la ale tale vin din rețetă. */
-function withRecipe(v: Values, r: BrewRecipe): Values {
-  const ownGrinder = r.grinderId && getState().grinders.some((g) => g.id === r.grinderId && !g.archived);
-  return {
-    ...v,
-    ...(ownGrinder ? { grinderId: r.grinderId!, grind: r.grindSetting ?? v.grind } : {}),
-    dose: s(r.dose),
-    water: s(r.water),
-    yield: s(r.yield),
-    temp: r.temp === undefined ? v.temp : s(r.temp),
-    time: r.time === undefined ? v.time : timeStr(r.time),
-    ...(r.valve === undefined ? {} : valveValues(r.valve)),
-  };
-}
-
-const joinRo = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} și ${xs[xs.length - 1]}`);
-
-/** Ce ai schimbat față de rețetă, ca „doza 20 → 18 g”. */
-function recipeChanges(v: Values, r: BrewRecipe, type: MethodType, water: boolean): string[] {
-  const out: string[] = [];
-  const cmp = (what: string, now: number | null, was: number | null | undefined, fmt: (n: number) => string) => {
-    if (was === undefined || now === (was ?? null)) return;
-    out.push(`${what} ${was == null ? '—' : fmt(was)} → ${now == null ? '—' : fmt(now)}`);
-  };
-  const g = (n: number) => `${fmtNum(n)} g`;
-  cmp('doza', num(v.dose), r.dose, g);
-  if (type === 'espresso') cmp('yield-ul', num(v.yield), r.yield ?? null, g);
-  else if (water) cmp('apa', num(v.water), r.water ?? null, g);
-  cmp('temperatura', num(v.temp), r.temp, (n) => `${fmtNum(n)}°C`);
-  cmp('timpul', parseTime(v.time), r.time, formatTime);
-  if (r.valve !== undefined) {
-    cmp('închiderea supapei', parseTime(v.valveClose), r.valve?.close ?? null, clock);
-    cmp('deschiderea supapei', parseTime(v.valveOpen), r.valve?.open ?? null, clock);
-    cmp('temperatura la imersie', num(v.steepTemp), r.valve?.temp ?? null, (n) => `${fmtNum(n)}°C`);
-  }
-  if (r.grinderId && r.grinderId !== v.grinderId) out.push('râșnița');
-  else if (r.grindSetting && v.grind.trim() !== r.grindSetting) out.push(`râșnirea ${r.grindSetting} → ${v.grind.trim() || '—'}`);
-  return out;
-}
-
-/** Pornește de la ultima rețetă cu aceeași cafea și metodă, apoi de la ultima cu metoda, apoi de la valorile metodei. */
-function suggestedValues(coffeeId: string, method: Method | undefined): Values {
-  const { brews, grinders } = getState();
-  // O râșniță arhivată nu se mai propune: treapta ei nu spune nimic despre alta.
-  const usable = (id: string | undefined) => (id && grinders.some((g) => g.id === id && !g.archived) ? id : undefined);
-  const lastGrind = (grinderId: string) => brews.find((b) => b.methodId === method?.id && b.grinderId === grinderId)?.grind ?? '';
-  const combo = brews.find((b) => b.coffeeId === coffeeId && b.methodId === method?.id);
-  const sameMethod = brews.find((b) => b.methodId === method?.id);
-  const grinderId = usable(sameMethod?.grinderId) ?? usable(brews[0]?.grinderId) ?? grinders.find((g) => !g.archived)?.id ?? '';
-  if (combo) {
-    const v = valuesFrom(combo);
-    return usable(v.grinderId) || !v.grinderId ? v : { ...v, grinderId, grind: grinderId ? lastGrind(grinderId) : '' };
-  }
-  const d = method?.defaults ?? {};
-  return {
-    grinderId,
-    grind: grinderId ? lastGrind(grinderId) : '',
-    dose: s(d.dose),
-    water: s(d.water),
-    yield: s(d.yield),
-    time: timeStr(d.time),
-    temp: s(d.temp),
-    milkOn: false,
-    milkDrink: '',
-    milkType: getState().brews.find((b) => b.milk?.type)?.milk?.type ?? '',
-    milkAmount: '',
-    // Filtrul și WDT rămân de obicei aceleași de la o cafea la alta.
-    basket: sameMethod?.basket ?? '',
-    wdt: sameMethod?.wdt ?? null,
-    // Felul în care folosești supapa e de obicei același de la o cafea la alta.
-    ...valveValues(sameMethod?.valve),
-  };
-}
+import { applyNext, cleanNext, nextLabels } from '../nexttime';
+import { joinRo, recipeChanges, suggestedValues, valuesFrom, valveFrom, withRecipe, type Values } from './brew/values';
+import { MilkFields, NextTimeField, PuckFields, ValveFields } from './brew/fields';
+import { Timer } from './brew/Timer';
+import { guideRatio, guideSteps, guideText, scaleGuide } from '../guide';
 
 type PlanState = { key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] };
 
@@ -216,7 +103,6 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
 
   // Ce schimbi data viitoare (se salvează pe preparat) și planul de data trecută (din ultimul preparat).
   const [next, setNext] = useState<NextTime>(d ? d.next : existing?.next ?? {});
-  const pickNext = (k: 'grind' | 'dose' | 'out' | 'temp' | 'time' | 'steep') => (x: number) => setNext((n) => ({ ...n, [k]: n[k] === x ? undefined : x }));
   const [plan, setPlan] = useState<PlanState | null>(d?.plan ?? null);
 
   // Cronometrul pornit rămâne pornit și dacă aplicația a fost închisă între timp (cel mult 30 de minute).
@@ -330,6 +216,11 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   };
 
   const changes = recipe ? recipeChanges(v, recipe, type, info.water) : [];
+  // Ce îți spune cronometrul: pașii rețetei (cu gramele pentru apa ta), supapa și ținta de timp.
+  const steps = guideSteps({
+    recipe, type, valve: Boolean(info.valve), water: info.water ? v.water : '', dose: v.dose, out: v.yield, time: v.time,
+    valveClose: v.valveClose, valveOpen: v.valveOpen, steepTemp: v.steepTemp,
+  });
 
   if (coffees.length === 0) {
     return (
@@ -370,6 +261,8 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
         ...(v.grinderId ? { grinderId: v.grinderId } : {}),
         ...(v.grind.trim() ? { grindSetting: v.grind.trim() } : {}),
         steps: recipeSteps.trim(),
+        // Pașii cu timp merg cu rețeta, cu gramele pentru apa de azi.
+        ...(guideText(recipe) ? { guide: scaleGuide(guideText(recipe), guideRatio(recipe, info.water ? v.water : '', v.dose)) } : {}),
         ...(info.valve ? { valve } : {}),
         ...(ownRecipe ? (recipe.base ? { base: recipe.base } : {}) : { base: recipe.id }),
         createdAt: update ? recipe.createdAt ?? Date.now() : Date.now(),
@@ -552,94 +445,17 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
           <Field label="Temperatură" hint="°C">
             <Stepper label="temperatura" value={v.temp} onInput={upd('temp')} step={1} unit="°C" />
           </Field>
-          <Field label={info.timeLabel} wide>
-            <Timer value={v.time} onChange={upd('time')} startedAt={timerStart} onStart={setTimerStart} />
-          </Field>
+          <div class="field wide">
+            <span class="field-label">{info.timeLabel}</span>
+            <Timer value={v.time} onChange={upd('time')} startedAt={timerStart} onStart={setTimerStart} steps={steps} label={info.timeLabel} />
+          </div>
         </div>
 
-        {info.puck && (
-          <div class="puck">
-            <Field label="Sită" hint="din portafiltru" wide>
-              <input value={v.basket} onInput={(e) => upd('basket')((e.target as HTMLInputElement).value)} placeholder="ex. IMS Competition 20 g" />
-            </Field>
-            {basketOptions.length > 0 ? (
-              <div class="chips wrap basket-chips" role="group" aria-label="Sitele tale">
-                {basketOptions.map((b) => (
-                  <Chip key={b} active={sameBasket(v.basket, b)} onClick={() => upd('basket')(sameBasket(v.basket, b) ? '' : b)}>{b}</Chip>
-                ))}
-              </div>
-            ) : (
-              <p class="small muted basket-hint">Scrie sita o dată și rămâne în lista ta. Lista o găsești și la Echipament, la {method?.name ?? 'Espresso'}.</p>
-            )}
-            <div class="field wide">
-              <span class="field-label">WDT<span class="field-hint">ai amestecat cafeaua cu acele?</span></span>
-              <div class="segmented" role="radiogroup" aria-label="WDT">
-                {[false, true].map((on) => (
-                  <button key={String(on)} type="button" role="radio" aria-checked={v.wdt === on} class={v.wdt === on ? 'active' : ''} onClick={() => upd('wdt')(v.wdt === on ? null : on)}>
-                    {on ? 'Cu WDT' : 'Fără WDT'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+        {info.puck && <PuckFields v={v} upd={upd} options={basketOptions} methodName={method?.name} />}
 
-        {info.valve && (
-          <div class="valve">
-            <span class="field-label">Supapa<span class="field-hint">lasă gol dacă a stat deschisă tot timpul, ca la V60</span></span>
-            <div class="field wide">
-              <span class="field-label">Închizi la</span>
-              <div class="valve-row">
-                <DurationInput label="Închizi supapa la" value={v.valveClose} onChange={upd('valveClose')} />
-                <button type="button" class={`chip${v.valveClose === '0' ? ' active' : ''}`} aria-pressed={v.valveClose === '0'} onClick={() => upd('valveClose')(v.valveClose === '0' ? '' : '0')}>
-                  De la început
-                </button>
-              </div>
-            </div>
-            <Field label="Deschizi la" wide>
-              <DurationInput label="Deschizi supapa la" value={v.valveOpen} onChange={upd('valveOpen')} />
-            </Field>
-            {valveLabel(valveFrom({ ...v, steepTemp: '' })) && <p class="small valve-sum">{valveLabel(valveFrom({ ...v, steepTemp: '' }))}</p>}
-            <Field label="Temperatura la imersie" hint="°C, dacă torni altă apă (ex. 70 la Kasuya)">
-              <Stepper label="temperatura la imersie" value={v.steepTemp} onInput={upd('steepTemp')} step={1} unit="°C" />
-            </Field>
-          </div>
-        )}
+        {info.valve && <ValveFields v={v} upd={upd} />}
 
-        {info.milk && (
-          <div class="milk">
-            <div class="segmented" role="radiogroup" aria-label="Lapte">
-              {[false, true].map((on) => (
-                <button key={String(on)} type="button" role="radio" aria-checked={v.milkOn === on} class={v.milkOn === on ? 'active' : ''} onClick={() => upd('milkOn')(on)}>
-                  {on ? 'Cu lapte' : 'Fără lapte'}
-                </button>
-              ))}
-            </div>
-            {v.milkOn && (
-              <>
-                <div class="field">
-                  <span class="field-label">Băutură</span>
-                  <div class="chips wrap" role="group" aria-label="Băutură">
-                    {MILK_DRINKS.map((d) => (
-                      <Chip key={d.name} active={v.milkDrink === d.name} onClick={() => pickDrink(d.name)}>{d.name}</Chip>
-                    ))}
-                  </div>
-                </div>
-                <div class="field">
-                  <span class="field-label">Lapte</span>
-                  <div class="chips wrap" role="group" aria-label="Tip de lapte">
-                    {MILK_TYPES.map((t) => (
-                      <Chip key={t} active={v.milkType === t} onClick={() => upd('milkType')(v.milkType === t ? '' : t)}>{t}</Chip>
-                    ))}
-                  </div>
-                </div>
-                <Field label="Cantitate lapte" hint="ml">
-                  <Stepper label="cantitatea de lapte" value={v.milkAmount} onInput={upd('milkAmount')} step={10} unit="ml" inputMode="numeric" />
-                </Field>
-              </>
-            )}
-          </div>
-        )}
+        {info.milk && <MilkFields v={v} upd={upd} pickDrink={pickDrink} />}
 
         <div class="verdict">
           <div class="field wide">
@@ -687,26 +503,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
             </div>
             {hint && <p class="hint">{hint}</p>}
           </div>
-          <div class="field wide next-time">
-            <span class="field-label">Data viitoare<span class="field-hint">îți amintesc la următorul preparat cu cafeaua asta</span></span>
-            <div class="next-rows">
-              <NextRow label="Râșnire" value={next.grind} suggested={suggestedGrind(taste)} options={[[-1, 'Mai fin'], [1, 'Mai grosier']]} onPick={pickNext('grind')} />
-              <NextRow label="Doză" value={next.dose} options={pm(nextSteps(type).dose, ' g')} onPick={pickNext('dose')} />
-              <NextRow label={type === 'espresso' ? 'Yield' : 'Apă'} value={next.out} options={pm(nextSteps(type).out, ' g')} onPick={pickNext('out')} />
-              <NextRow label="Temperatură" value={next.temp} options={pm(nextSteps(type).temp, '°C')} onPick={pickNext('temp')} />
-              <NextRow label="Timp" value={next.time} options={pm(nextSteps(type).time, ' s')} onPick={pickNext('time')} />
-              {info.valve && <NextRow label="Imersie" value={next.steep} options={pm(nextSteps(type).steep, ' s')} onPick={pickNext('steep')} />}
-            </div>
-            <input
-              value={next.note ?? ''}
-              placeholder="Altceva, ex. bloom 45 s"
-              aria-label="Notă pentru data viitoare"
-              onInput={(e) => {
-                const note = (e.target as HTMLInputElement).value;
-                setNext((n) => ({ ...n, note }));
-              }}
-            />
-          </div>
+          <NextTimeField next={next} setNext={setNext} type={type} taste={taste} valve={Boolean(info.valve)} />
           <Field label="Note" wide>
             <textarea rows={3} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="Ce ai simțit, ce schimbi data viitoare" />
           </Field>
@@ -769,80 +566,6 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
           )}
         </div>
       </form>
-    </div>
-  );
-}
-
-/** Perechea −/+ pentru un rând din „Data viitoare”. */
-const pm = (step: number, unit: string): [number, string][] => [[-step, `−${fmtNum(step)}${unit}`], [step, `+${fmtNum(step)}${unit}`]];
-
-/** Un rând din „Data viitoare”: două variante, a doua atingere pe aceeași o anulează. */
-function NextRow({ label, value, options, suggested, onPick }: {
-  label: string;
-  value?: number;
-  options: [number, string][];
-  suggested?: number;
-  onPick: (n: number) => void;
-}) {
-  return (
-    <div class="next-row">
-      <span class="next-label">{label}</span>
-      <div class="segmented" role="radiogroup" aria-label={`Data viitoare: ${label.toLowerCase()}`}>
-        {options.map(([n, text]) => {
-          const hinted = suggested === n && value !== n;
-          return (
-            <button key={n} type="button" role="radio" aria-checked={value === n} class={`${value === n ? 'active' : ''}${hinted ? ' suggested' : ''}`} onClick={() => onPick(n)}>
-              {text}
-              {hinted && <small> · sugerat</small>}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/** Cronometru pentru extracție: pornești când începe curgerea, oprești și timpul se scrie singur. */
-function Timer({ value, onChange, startedAt, onStart }: {
-  value: string;
-  onChange: (v: string) => void;
-  startedAt: number | null;
-  onStart: (t: number | null) => void;
-}) {
-  const running = startedAt != null;
-  const [elapsed, setElapsed] = useState(() => (startedAt ? (Date.now() - startedAt) / 1000 : 0));
-
-  useEffect(() => {
-    if (startedAt == null) return;
-    const tick = () => setElapsed((Date.now() - startedAt) / 1000);
-    tick();
-    const t = setInterval(tick, 100);
-    return () => clearInterval(t);
-  }, [startedAt]);
-
-  const toggle = () => {
-    if (startedAt != null) {
-      onChange(String(Math.round((Date.now() - startedAt) / 1000)));
-      onStart(null);
-    } else {
-      setElapsed(0);
-      onStart(Date.now());
-    }
-  };
-
-  const shown = running ? elapsed : null;
-  return (
-    <div class={`timer${running ? ' running' : ''}`}>
-      {shown != null ? (
-        <output class="timer-live" aria-live="off">
-          {Math.floor(shown / 60)}:{(shown % 60).toFixed(1).padStart(4, '0')}
-        </output>
-      ) : (
-        <DurationInput value={value} onChange={onChange} />
-      )}
-      <button type="button" class={`btn ${running ? 'danger' : 'ghost'}`} onClick={toggle}>
-        {running ? 'Oprește' : 'Cronometru'}
-      </button>
     </div>
   );
 }

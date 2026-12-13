@@ -13,7 +13,7 @@ const vals = async () => ({
   dose: await page.inputValue('input[aria-label="doza"]'),
   water: await page.inputValue('input[aria-label="apa"]').catch(() => '-'),
   temp: await page.inputValue('input[aria-label="temperatura"]'),
-  time: (await page.locator('.duration[aria-label="Durată"] input').evaluateAll((els) => els.map((e) => e.value))).join(':'),
+  time: (await page.locator('.timer .duration input').evaluateAll((els) => els.map((e) => e.value))).join(':'),
 });
 const methodChip = (name) => page.locator('.chips[aria-label="Metodă"]').getByRole('button', { name, exact: true });
 
