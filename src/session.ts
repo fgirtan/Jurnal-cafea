@@ -162,6 +162,7 @@ export const signOut = () =>
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     await deleteUserCache(userId).catch(() => {});
     localStorage.removeItem(`apiKey:${userId}`);
+    localStorage.removeItem(`claudeKey:${userId}`);
     clearDraft(userId);
     showAuth();
   });

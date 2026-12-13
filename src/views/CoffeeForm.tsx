@@ -1,9 +1,10 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getState, saveCoffee, useData } from '../db';
 import { Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
 import { resizeImage, storedPhoto } from '../image';
-import { getApiKey } from '../extract/settings';
+import { claudeReady, keyOnServer } from '../extract/settings';
+import { checkServerKeyOnce, readOnServer } from '../extract/server';
 import { parseLabelText } from '../extract/parse';
 import type { Coffee, CoffeeFields } from '../types';
 import { uid } from '../util';
@@ -34,6 +35,16 @@ export function CoffeeForm({ id }: { id?: string }) {
   const [photo, setPhoto] = useState<string | undefined>(existing?.photo);
   const [auto, setAuto] = useState<Set<keyof CoffeeFields>>(new Set());
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  // Cu cont, cheia e pe server: o dată pe deschidere a aplicației întrebăm dacă e (de pe alt telefon, de exemplu).
+  const [claude, setClaude] = useState(claudeReady);
+  useEffect(() => {
+    if (!keyOnServer()) return;
+    let live = true;
+    void checkServerKeyOnce().then(() => live && setClaude(claudeReady()));
+    return () => {
+      live = false;
+    };
+  }, []);
   const lastPhoto = useRef<string>('');
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
@@ -88,8 +99,11 @@ export function CoffeeForm({ id }: { id?: string }) {
   const runClaude = async (img: string) => {
     setStatus({ kind: 'working', text: 'Claude citește eticheta' });
     try {
-      const { extractWithClaude } = await import('../extract/claude');
-      const n = merge(await extractWithClaude(img));
+      // Cu cont, poza trece prin server, unde stă cheia; fără cont, merge direct din browser.
+      const found = keyOnServer()
+        ? await readOnServer(img)
+        : await (await import('../extract/claude')).extractWithClaude(img);
+      const n = merge(found);
       setStatus({
         kind: 'done',
         text: n ? `Am completat ${n} ${n === 1 ? 'câmp' : 'câmpuri'}. Verifică-le înainte să salvezi.` : 'Nu am găsit date noi pe această poză.',
@@ -109,7 +123,7 @@ export function CoffeeForm({ id }: { id?: string }) {
       const [forReading, forStorage] = await Promise.all([resizeImage(file, 1568, 0.88), storedPhoto(file)]);
       if (!photo) setPhoto(forStorage);
       lastPhoto.current = forReading;
-      if (getApiKey()) await runClaude(forReading);
+      if (claudeReady()) await runClaude(forReading);
       else await runOcr(forReading);
     } catch (err) {
       setStatus({ kind: 'error', text: (err as Error).message, canOcr: false });
@@ -168,7 +182,7 @@ export function CoffeeForm({ id }: { id?: string }) {
           {photo && !busy && (
             <button type="button" class="link-btn" onClick={() => setPhoto(undefined)}>Scoate poza</button>
           )}
-          {!getApiKey() && status.kind === 'idle' && (
+          {!claude && status.kind === 'idle' && (
             <p class="small muted">Citirea se face pe telefon. Pentru rezultate mai bune, adaugă o cheie Claude în <a href="#/settings">Setări</a>.</p>
           )}
         </div>

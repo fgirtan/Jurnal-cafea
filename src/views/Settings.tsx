@@ -1,7 +1,8 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { exportBackup, importBackup, useData, wipeAll } from '../db';
 import { Field, PageHeader } from '../components';
-import { DEFAULT_MODEL, MODELS, getApiKey, getModel, setApiKey } from '../extract/settings';
+import { DEFAULT_MODEL, MODELS, getApiKey, getModel, getServerKey, keyOnServer, setApiKey } from '../extract/settings';
+import { KeyError, deleteServerKey, moveLocalKey, refreshServerKey, saveServerKey } from '../extract/server';
 import { appUrl, cloudEnabled } from '../supabase';
 import { goToSignIn, signOut, useSession } from '../session';
 import { syncNow, useSyncStatus, type SyncStatus } from '../sync';
@@ -90,22 +91,138 @@ function Account() {
   );
 }
 
+/** Cheia Claude: cu cont stă pe server (criptată) și merge pe toate telefoanele; fără cont, în browser. */
+function LabelReading() {
+  const session = useSession();
+  const userId = session.phase === 'user' ? session.userId : '';
+  const onServer = keyOnServer();
+  const [saved, setSaved] = useState(getServerKey);
+  const [key, setKey] = useState(() => (onServer ? '' : getApiKey()));
+  const [model, setModel] = useState(() => getServerKey()?.model ?? getModel());
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!onServer) return;
+    let live = true;
+    (async () => {
+      try {
+        // O cheie rămasă pe telefon de dinainte pleacă în cont.
+        if (await moveLocalKey()) live && setNote('Am mutat cheia Claude de pe acest telefon în cont. De acum merge pe toate telefoanele tale.');
+      } catch (err) {
+        if (live && err instanceof KeyError && err.code === 'bad_key') setError('Cheia Claude rămasă pe acest telefon nu mai e validă, așa că am șters-o.');
+      }
+      try {
+        const s = await refreshServerKey();
+        if (!live) return;
+        setSaved(s);
+        if (s) setModel(s.model);
+      } catch {
+        // Fără internet sau server: rămâne ce știa telefonul.
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [onServer, userId]);
+
+  const say = (text: string) => {
+    setError('');
+    setNote(text);
+  };
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    const k = key.trim();
+    if (!onServer) {
+      setApiKey(k);
+      localStorage.setItem('model', model || DEFAULT_MODEL);
+      say(k ? 'Cheia a fost salvată pe acest telefon.' : 'Cheia a fost ștearsă. Pozele se citesc offline.');
+      return;
+    }
+    if (!k && !saved) {
+      localStorage.setItem('model', model || DEFAULT_MODEL);
+      setNote('');
+      setError('Scrie cheia API ca s-o salvezi în cont.');
+      return;
+    }
+    setBusy(true);
+    setNote('');
+    setError('');
+    try {
+      setSaved(await saveServerKey(k, model || DEFAULT_MODEL));
+      setKey('');
+      say(k ? 'Cheia e salvată în cont. Merge pe toate telefoanele tale.' : 'Am schimbat modelul.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!confirm('Ștergi cheia Claude din cont? Pozele se vor citi pe telefon, fără Claude.')) return;
+    setBusy(true);
+    setNote('');
+    setError('');
+    try {
+      await deleteServerKey();
+      setSaved(null);
+      say('Cheia a fost ștearsă din cont. Pozele se citesc pe telefon.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section class="settings-block">
+      <h2 class="section-title">Citirea etichetelor</h2>
+      <p>
+        Fără cheie, textul de pe pungă se recunoaște direct pe telefon. Funcționează offline, dar greșește la fonturi decorative.
+        Cu o cheie Claude, poza e trimisă la Anthropic și câmpurile ies mult mai corect. O citire costă 1–3 cenți cu Opus, mai puțin cu Sonnet sau Haiku.
+      </p>
+      {onServer && saved && (
+        <p class="key-saved">
+          Cheia salvată în cont se termină în <strong>{saved.hint.replace(/^…/, '')}</strong>. Merge pe toate telefoanele tale.
+        </p>
+      )}
+      <form class="form" onSubmit={save}>
+        <Field label={onServer && saved ? 'Cheie nouă' : 'Cheie API Claude'} hint={onServer && saved ? 'doar dacă o schimbi' : 'opțional'} wide>
+          <input type="password" autocomplete="off" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} placeholder="sk-ant-…" />
+        </Field>
+        <Field label="Model" wide>
+          <select value={model} onChange={(e) => setModel((e.target as HTMLSelectElement).value)}>
+            {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </Field>
+        <p class="small muted">
+          Cheia o creezi în <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">consola Claude</a>.{' '}
+          {onServer
+            ? 'O salvezi o singură dată: stă criptată în contul tău, nu pe telefon, și merge pe toate dispozitivele. Poza trece prin serverul aplicației, apoi la Anthropic.'
+            : 'Rămâne doar în acest browser. Pleacă numai spre Anthropic, odată cu poza.'}
+        </p>
+        {note && <p class="status done" role="status">{note}</p>}
+        {error && <p class="status error" role="alert">{error}</p>}
+        <div class="row">
+          <button class="btn primary" type="submit" disabled={busy}>{busy && key.trim() ? 'Verific cheia…' : 'Salvează'}</button>
+          {onServer && saved && (
+            <button class="btn ghost" type="button" disabled={busy} onClick={() => void remove()}>Șterge cheia</button>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function Settings() {
   const { coffees, brews, grinders } = useData();
   const session = useSession();
   const inAccount = session.phase === 'user';
-  const [key, setKey] = useState(getApiKey());
-  const [model, setModel] = useState(getModel());
   const [msg, setMsg] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
-
-  const saveKey = (e: Event) => {
-    e.preventDefault();
-    const k = key.trim();
-    setApiKey(k);
-    localStorage.setItem('model', model || DEFAULT_MODEL);
-    setMsg(k ? 'Cheia a fost salvată pe acest telefon.' : 'Cheia a fost ștearsă. Pozele se citesc offline.');
-  };
 
   const download = () => {
     const blob = new Blob([JSON.stringify(exportBackup(), null, 1)], { type: 'application/json' });
@@ -150,28 +267,7 @@ export function Settings() {
 
       {cloudEnabled && <Account />}
 
-      <section class="settings-block">
-        <h2 class="section-title">Citirea etichetelor</h2>
-        <p>
-          Fără cheie, textul de pe pungă se recunoaște direct pe telefon. Funcționează offline, dar greșește la fonturi decorative.
-          Cu o cheie Claude, poza e trimisă la Anthropic și câmpurile ies mult mai corect. O citire costă 1–3 cenți cu Opus, mai puțin cu Sonnet sau Haiku.
-        </p>
-        <form class="form" onSubmit={saveKey}>
-          <Field label="Cheie API Claude" hint="opțional" wide>
-            <input type="password" autocomplete="off" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} placeholder="sk-ant-…" />
-          </Field>
-          <Field label="Model" wide>
-            <select value={model} onChange={(e) => setModel((e.target as HTMLSelectElement).value)}>
-              {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
-          </Field>
-          <p class="small muted">
-            Cheia o creezi în <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">consola Claude</a>. Rămâne doar
-            în acest browser{inAccount ? ', pentru contul tău, și se șterge când ieși din cont' : ''}. Pleacă numai spre Anthropic, odată cu poza.
-          </p>
-          <button class="btn primary" type="submit">Salvează</button>
-        </form>
-      </section>
+      <LabelReading />
 
       <section class="settings-block">
         <h2 class="section-title">Backup</h2>

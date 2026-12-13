@@ -1811,6 +1811,13 @@ textarea.auto {
   color: var(--ink-2);
 }
 
+.settings-block p.key-saved {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  color: var(--ink);
+}
+
 /* ---------- Bara de jos ---------- */
 
 .tabbar {

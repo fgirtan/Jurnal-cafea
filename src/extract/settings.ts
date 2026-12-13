@@ -1,4 +1,5 @@
 import { getUserId } from '../db';
+import { cloudEnabled } from '../supabase';
 
 // Setările pentru citirea cu Claude, separate ca SDK-ul să se încarce doar când e nevoie.
 export const MODELS = [
@@ -8,7 +9,10 @@ export const MODELS = [
 ] as const;
 export const DEFAULT_MODEL = MODELS[0].id;
 
-/** Cheia e ținută separat pentru fiecare cont de pe dispozitiv. */
+/** Cu cont, cheia stă pe server (criptată) și merge pe toate telefoanele; fără cont, în browser. */
+export const keyOnServer = () => cloudEnabled && Boolean(getUserId());
+
+/** Cheia din browser: fără cont, sau una veche a contului, care se mută pe server la prima ocazie. */
 const keyName = () => {
   const uid = getUserId();
   return uid ? `apiKey:${uid}` : 'apiKey';
@@ -24,3 +28,31 @@ export function setApiKey(key: string) {
 export function getModel(): string {
   return localStorage.getItem('model') ?? DEFAULT_MODEL;
 }
+
+/** Ce știe telefonul despre cheia din cont (ultima dată când a întrebat serverul). */
+export interface ServerKey {
+  hint: string;
+  model: string;
+}
+export const serverKeyName = (uid: string) => `claudeKey:${uid}`;
+
+export function getServerKey(): ServerKey | null {
+  const uid = getUserId();
+  const raw = uid ? localStorage.getItem(serverKeyName(uid)) : null;
+  try {
+    return raw ? (JSON.parse(raw) as ServerKey) : null;
+  } catch {
+    return null;
+  }
+}
+export function setServerKey(info: ServerKey | null) {
+  const uid = getUserId();
+  if (!uid) return;
+  if (info) {
+    localStorage.setItem(serverKeyName(uid), JSON.stringify(info));
+    localStorage.setItem('model', info.model);
+  } else localStorage.removeItem(serverKeyName(uid));
+}
+
+/** Poza se citește cu Claude (și nu cu recunoașterea de pe telefon)? */
+export const claudeReady = () => (keyOnServer() ? Boolean(getServerKey() || getApiKey()) : Boolean(getApiKey()));

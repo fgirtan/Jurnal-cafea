@@ -14,13 +14,29 @@ Aplicație web instalabilă (PWA) pentru un jurnal de cafea de specialitate: ce 
 - **Istoric pe cafea și metodă.** În fișa fiecărei cafele vezi preparatele grupate pe metodă și cea mai bună rețetă. La un preparat nou, aplicația pornește de la ultima rețetă cu aceeași cafea și metodă și îți arată și rețeta cea mai bună.
 - **Data viitoare.** La fiecare preparat bifezi ce schimbi data viitoare: mai fin sau mai grosier, doza, apa (sau yield-ul), temperatura, timpul, plus o notă. Echilibrul acru sau amar îți propune direcția râșnirii. La următorul preparat cu aceeași cafea și metodă, planul apare sus și îl aplici dintr-o apăsare; râșnirea se mută cu pasul râșniței, în direcția setată la râșniță (număr mai mare = mai grosier sau mai fin).
 - **Rețetele mele.** Când prepari după o rețetă și schimbi ceva, o poți păstra ca rețeta ta (cu râșnița și treapta ta) sau poți actualiza una de-a ta. Le găsești primele la Rețete și în lista din formular; le poți modifica, șterge sau porni ca „Variantă” dintr-o rețetă inclusă.
+- **Cronometru ghidat.** La rețetele de filtru (V60, Switch, AeroPress, French press) cronometrul spune ce urmează: turnarea, cantitatea până la care torni (scalată la apa ta), când închizi și când deschizi supapa la Switch. Vezi pasul de acum și pe următorul, cu secundele rămase; la fiecare pas telefonul vibrează și, dacă vrei, scoate un sunet, iar ecranul nu se stinge cât merge. Rețetele tale pot avea și ele pași cu timp.
+- **Cât a mai rămas în pungă.** Din gramajul pungii și dozele notate, fișa cafelei arată câte grame mai ai și câte preparate mai ies; te anunță când punga se termină. O poți cântări oricând ca să corectezi numărătoarea.
+- **Zile de la prăjire.** La fiecare preparat se vede câte zile avea cafeaua de la prăjire, iar fișa cafelei (și lista cafelelor) arată la ce vârstă ți-au plăcut cel mai mult.
+- **Graficul de reglare.** În fișa unei cafele, pentru fiecare metodă cu cel puțin trei preparate: râșnirea, timpul și nota, preparat după preparat, cu cel mai bun marcat. Se poate citi și ca tabel.
+- **Căutare.** În lista de cafele și în jurnal cauți după prăjitorie, origine, procesare, note de gust, metodă, rețetă sau orice ai scris în note, fără să conteze diacriticele.
+- **Trimite o rețetă.** Orice rețetă (inclusă, a ta sau a unui preparat reușit) o trimiți cuiva printr-un link. Cine îl deschide vede rețeta cu pașii ei și o salvează la rețetele lui sau prepară direct după ea, cu sau fără cont.
 
 ## Citirea pozei
 
 Sunt două moduri:
 
 1. **Pe telefon, fără cont** (implicit). Textul se recunoaște cu [Tesseract.js](https://github.com/naptha/tesseract.js), direct în browser. Motorul (~6 MB) se descarcă la prima poză și apoi merge offline. Funcționează bine pe etichete cu text simplu și mai slab pe fonturi decorative.
-2. **Cu Claude** (opțional). În Setări pui o cheie API de la [platform.claude.com](https://platform.claude.com/settings/keys). Poza e trimisă la Anthropic și câmpurile ies mult mai corect, inclusiv pentru etichete în alte limbi. Costă câțiva cenți pe poză. Cheia rămâne doar în browserul tău, separat pentru fiecare cont.
+2. **Cu Claude** (opțional). În Setări pui o cheie API de la [platform.claude.com](https://platform.claude.com/settings/keys). Poza e trimisă la Anthropic și câmpurile ies mult mai corect, inclusiv pentru etichete în alte limbi. Costă câțiva cenți pe poză, din creditul cheii tale. Cu cont, cheia o introduci o singură dată: stă criptată în cont, pe server, și merge pe toate telefoanele tale, iar poza trece prin funcția Supabase `label` spre Anthropic. Fără cont, cheia rămâne doar în browser și poza pleacă direct la Anthropic.
+
+### Cheia Claude în cont
+
+Funcția `label` (`supabase/functions/label/index.ts`) păstrează cheia fiecărui cont în tabelul `jc_claude_keys`, criptată cu AES-GCM și legată de cont: în baza de date nu apare în clar, iar un rând copiat la alt cont nu se poate deschide. Aplicația nu are acces la tabel. La salvare, cheia e verificată la Anthropic (fără cost). Configurarea, o singură dată:
+
+1. În *SQL Editor*, rulează `supabase/label.sql`.
+2. În *Edge Functions → Secrets*, adaugă `LABEL_SECRET`: 32 de octeți aleatori în base64url (de exemplu `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Dacă îl schimbi, cheile salvate nu se mai pot citi și fiecare și-o introduce din nou.
+3. Publică funcția `label` (din editor, ca la `remind`, sau `supabase functions deploy label --no-verify-jwt`) și oprește *Verify JWT*: contul îl verifică funcția.
+
+O cheie salvată înainte pe telefon se mută singură în cont la prima deschidere a Setărilor sau la prima poză.
 
 ## Conturi și date
 
@@ -78,6 +94,6 @@ npm test                  # toate
 npm test -- switch valve  # doar cele care conțin „switch” sau „valve” în nume
 ```
 
-Testele din `tests/` rulează în Chromium cu Playwright, pe aplicația construită pentru un Supabase de probă (`tests/fake-supabase.mjs`, cu autentificare, tabele și reguli pe cont). Acoperă conturile și sincronizarea (inclusiv fără internet), rețetele, V60 Switch, „Data viitoare”, ciorna și actualizarea, pozele, arhiva, jurnalul pe pagini și accesibilitatea (axe, în modul luminos și întunecat). Testul alarmelor rulează funcția `remind` în Deno (`deno` în PATH sau `DENO_BIN`) cu un serviciu de push de probă.
+Testele din `tests/` rulează în Chromium cu Playwright, pe aplicația construită pentru un Supabase de probă (`tests/fake-supabase.mjs`, cu autentificare, tabele și reguli pe cont). Acoperă conturile și sincronizarea (inclusiv fără internet), rețetele, V60 Switch, „Data viitoare”, cronometrul ghidat, punga și vârsta cafelei, graficul de reglare, căutarea, trimiterea rețetelor, ciorna și actualizarea, pozele, arhiva, jurnalul pe pagini și accesibilitatea (axe, în modul luminos și întunecat). Testele pentru funcțiile Supabase le rulează în Deno (`deno` în PATH sau `DENO_BIN`): `remind` cu un serviciu de push de probă, `label` cu un Anthropic de probă (`tests/fake-anthropic.mjs`).
 
 Construit cu Preact, Vite, `vite-plugin-pwa`, `idb`, Supabase (`auth-js`, `postgrest-js`), Tesseract.js și SDK-ul Anthropic.

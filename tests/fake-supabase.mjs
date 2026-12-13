@@ -14,8 +14,10 @@ const plain = {
   push_subscriptions: { pk: ['user_id', 'endpoint'], rows: [], user: true },
   jc_push_sent: { pk: ['user_id', 'task'], rows: [], user: false },
   jc_push_keys: { pk: ['id'], rows: [], user: false },
+  jc_claude_keys: { pk: ['user_id'], rows: [], user: false },
 };
 const FN_PORT = Number(process.env.FN_PORT ?? 8000);
+const LABEL_PORT = Number(process.env.LABEL_PORT ?? 8001);
 const log = [];
 let lastTs = 0;
 
@@ -141,12 +143,13 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/auth/v1/recover') return send(res, 200, {});
 
-  // ----- funcția remind (rulează în Deno pe FN_PORT) -----
-  if (p === '/functions/v1/remind') {
+  // ----- funcțiile (rulează în Deno: remind pe FN_PORT, label pe LABEL_PORT) -----
+  if (p === '/functions/v1/remind' || p === '/functions/v1/label') {
     const chunks = [];
     for await (const c of req) chunks.push(c);
+    const port = p.endsWith('/label') ? LABEL_PORT : FN_PORT;
     try {
-      const r = await fetch(`http://localhost:${FN_PORT}/`, { method: req.method, headers: { 'content-type': 'application/json', authorization: req.headers.authorization ?? '' }, body: Buffer.concat(chunks) });
+      const r = await fetch(`http://localhost:${port}/`, { method: req.method, headers: { 'content-type': 'application/json', authorization: req.headers.authorization ?? '' }, body: Buffer.concat(chunks) });
       res.writeHead(r.status, { 'Content-Type': 'application/json' });
       return res.end(await r.text());
     } catch (e) {
