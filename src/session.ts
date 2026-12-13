@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Session as AuthSession, User } from '@supabase/auth-js';
 import { closeDB, deleteUserCache, initDB } from './db';
-import { recoveryInUrl, supabase, urlAuthError } from './supabase';
+import { AUTH_STORAGE_KEY, recoveryInUrl, supabase, urlAuthError } from './supabase';
 import { startSync, stopSync, syncNow } from './sync';
 import { go } from './router';
 
@@ -76,14 +76,31 @@ function showAuth(notice = '') {
   set({ phase: 'auth', notice });
 }
 
+/**
+ * Contul salvat pe dispozitiv, chiar dacă sesiunea nu s-a putut reînnoi acum (fără internet).
+ * Supabase îl păstrează și îl reînnoiește singur când revine conexiunea; dacă serverul îl refuză
+ * de-a binelea, trimite SIGNED_OUT.
+ */
+function savedUser(): User | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? 'null');
+    return saved?.refresh_token && saved?.user?.id ? (saved.user as User) : null;
+  } catch {
+    return null;
+  }
+}
+
 function onAuthEvent(event: string, s: AuthSession | null) {
   return serial(async () => {
     switch (event) {
-      case 'INITIAL_SESSION':
+      case 'INITIAL_SESSION': {
+        const offlineUser = s ? null : savedUser();
         if (s) await enterUser(s.user, recoveryInUrl);
+        else if (offlineUser) await enterUser(offlineUser);
         else if (localStorage.getItem(LOCAL_MODE) === 'local') await enterLocal();
         else showAuth(urlAuthError ? `Linkul nu mai e valid: ${urlAuthError}. Cere unul nou.` : '');
         break;
+      }
       case 'SIGNED_IN':
       case 'TOKEN_REFRESHED':
       case 'USER_UPDATED':
@@ -102,6 +119,10 @@ function onAuthEvent(event: string, s: AuthSession | null) {
 /** Pornește aplicația: fără Supabase configurat, merge ca înainte, doar pe dispozitiv. */
 export async function bootstrap() {
   if (!supabase) return serial(enterLocal);
+  // Deschide imediat contul salvat pe dispozitiv: fără internet, Supabase încearcă până la ~30 s
+  // să reînnoiască sesiunea înainte să răspundă, iar jurnalul local nu are de ce să aștepte.
+  const saved = savedUser();
+  if (saved && !recoveryInUrl) void serial(() => enterUser(saved));
   // Apelurile către Supabase nu au voie să ruleze direct în callback (s-ar bloca), deci le amânăm.
   supabase.auth.onAuthStateChange((event, s) => void setTimeout(() => void onAuthEvent(event, s), 0));
 }

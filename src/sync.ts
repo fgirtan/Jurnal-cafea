@@ -127,6 +127,10 @@ export async function syncNow(): Promise<void> {
     again = true;
     return;
   }
+  if (navigator.onLine === false) {
+    set({ phase: 'offline', pending: (await getOutbox().catch(() => [])).length });
+    return;
+  }
   runningGen = gen;
   set({ phase: 'syncing', error: '' });
   try {
@@ -139,7 +143,7 @@ export async function syncNow(): Promise<void> {
     set({ phase: 'idle', lastSync: Date.now(), pending: (await getOutbox()).length, initialDone: true });
   } catch (err) {
     if (gen !== generation) return;
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const offline = !navigator.onLine;
     const message = (err as { message?: string })?.message ?? String(err);
     set({
       phase: offline || /fetch|network|load failed/i.test(message) ? 'offline' : 'error',
