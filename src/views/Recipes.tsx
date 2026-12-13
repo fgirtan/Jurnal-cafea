@@ -8,6 +8,7 @@ import { findRecipe, grindText, isOwnRecipe, ownRecipes, ownerOf, recipeFacts, r
 import type { MethodType, Recipe, Valve } from '../types';
 import { deNum, fmtNum, num, parseTime, uid } from '../util';
 import { guideRatio, guideText, parseGuide, scaleGuide } from '../guide';
+import { shareRecipe } from '../share';
 
 const INTRO = 'Puncte de plecare. Râșnițele diferă, așa că gradul de râșnire îl alegi tu după descriere, apoi îl reglezi după gust.';
 
@@ -80,10 +81,15 @@ export function RecipesPage({ type }: { type?: string }) {
   const label = methodInfo(current).label;
   const mine = ownRecipes(current, methods);
   const brewHref = (r: BrewRecipe) => `#/brew/new?method=${(isOwnRecipe(r.id) && ownerOf(r.id, methods)?.id) || method?.id}&recipe=${r.id}`;
+  const [msg, setMsg] = useState('');
+  const share = (r: BrewRecipe) => (
+    <button type="button" class="btn small ghost" onClick={() => void shareRecipe(r, current, setMsg)}>Trimite</button>
+  );
 
   return (
     <div class="page">
       <PageHeader title="Rețete" backTo="/gear" />
+      {msg && <p class="status done" role="status">{msg}</p>}
       <div class="chips" role="group" aria-label="Metodă">
         {RECIPE_TYPES.map((t) => (
           <Chip key={t} active={t === current} onClick={() => go(`/recipes/${t}`, true)}>{methodInfo(t).label}</Chip>
@@ -115,6 +121,7 @@ export function RecipesPage({ type }: { type?: string }) {
                   <div class="recipe-actions">
                     <a class="btn small primary" href={brewHref(r)}>Prepară</a>
                     <a class="btn small ghost" href={`#/recipe/${r.id}`}>Modifică</a>
+                    {share(r)}
                   </div>
                 </RecipeCard>
               ))}
@@ -128,12 +135,11 @@ export function RecipesPage({ type }: { type?: string }) {
       <div class="recipe-list">
         {recipesFor(current).map((r) => (
           <RecipeCard key={r.id} r={r}>
-            {method && (
-              <div class="recipe-actions">
-                <a class="btn small primary" href={brewHref(r)}>Prepară</a>
-                <a class="btn small ghost" href={`#/recipe/new?from=${r.id}`}>Variantă</a>
-              </div>
-            )}
+            <div class="recipe-actions">
+              {method && <a class="btn small primary" href={brewHref(r)}>Prepară</a>}
+              {method && <a class="btn small ghost" href={`#/recipe/new?from=${r.id}`}>Variantă</a>}
+              {share(r)}
+            </div>
           </RecipeCard>
         ))}
       </div>

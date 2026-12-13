@@ -10,6 +10,7 @@ import { Gear, GrinderForm, MethodForm } from './views/Gear';
 import { Settings } from './views/Settings';
 import { RecipeForm, RecipesPage } from './views/Recipes';
 import { CarePage } from './views/Care';
+import { SharedRecipe } from './views/Shared';
 import { Auth, NewPassword } from './views/Auth';
 import { useSession } from './session';
 import { useEffect } from 'preact/hooks';
@@ -51,10 +52,11 @@ export function App() {
   else if (a === 'recipes') view = <RecipesPage type={b} />;
   else if (a === 'recipe') view = <RecipeForm key={`${b}?${query}`} id={b === 'new' ? undefined : b} query={query} />;
   else if (a === 'care') view = <CarePage key={b} id={b} />;
+  else if (a === 'shared') view = <SharedRecipe key={query.toString()} query={query} />;
   else view = <Journal />;
 
   if (a === 'coffee') tab = 'coffees';
-  if (a === 'grinder' || a === 'method' || a === 'recipes' || a === 'recipe' || a === 'care') tab = 'gear';
+  if (a === 'grinder' || a === 'method' || a === 'recipes' || a === 'recipe' || a === 'care' || a === 'shared') tab = 'gear';
 
   return (
     <>

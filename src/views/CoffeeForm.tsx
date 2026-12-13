@@ -129,7 +129,15 @@ export function CoffeeForm({ id }: { id?: string }) {
       createdAt: existing?.createdAt ?? Date.now(),
     };
     await saveCoffee(coffee);
-    go(`/coffee/${coffee.id}`, true);
+    // Venit din preparat (fără nicio cafea încă): înapoi la preparat, cu cafeaua nouă.
+    const after = existing ? null : sessionStorage.getItem('afterCoffee');
+    sessionStorage.removeItem('afterCoffee');
+    if (after?.startsWith('#/brew/new')) {
+      const [path, q = ''] = after.split('?');
+      const params = new URLSearchParams(q);
+      params.set('coffee', coffee.id);
+      go(`${path}?${params}`, true);
+    } else go(`/coffee/${coffee.id}`, true);
   };
 
   const busy = status.kind === 'working';

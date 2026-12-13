@@ -304,7 +304,15 @@ export function MethodForm({ id, type: asked }: { id?: string; type?: string | n
       createdAt: existing?.createdAt ?? Date.now(),
     };
     await saveMethod(m);
-    go('/gear', true);
+    // Venit de la o rețetă primită: înapoi la ea.
+    let after: { to?: string; type?: string } = {};
+    try {
+      after = JSON.parse(sessionStorage.getItem('afterMethod') ?? '{}');
+    } catch {
+      // nimic de reținut
+    }
+    sessionStorage.removeItem('afterMethod');
+    go(!existing && after.type === m.type && after.to ? after.to : '/gear', true);
   };
 
   const uses = existing ? getState().brews.filter((b) => b.methodId === existing.id).length : 0;

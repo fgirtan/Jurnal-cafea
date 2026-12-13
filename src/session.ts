@@ -50,6 +50,9 @@ const serial = (fn: () => Promise<void>): Promise<void> => {
 
 const LOCAL_MODE = 'mode';
 
+/** După autentificare: o rețetă primită pe link rămâne deschisă; altfel, jurnalul. */
+const landing = () => (location.hash.startsWith('#/shared?') ? location.hash : '/');
+
 async function enterUser(user: User, recovering = false) {
   if (session.phase === 'user' && session.userId === user.id) {
     set({ ...session, email: user.email ?? session.email, recovering: session.recovering || recovering });
@@ -59,7 +62,7 @@ async function enterUser(user: User, recovering = false) {
   stopSync();
   await initDB(user.id);
   localStorage.removeItem(LOCAL_MODE);
-  if (fromAuth) go('/', true);
+  if (fromAuth) go(landing(), true);
   set({ phase: 'user', userId: user.id, email: user.email ?? '', recovering });
   startSync();
 }
@@ -68,7 +71,7 @@ async function enterLocal() {
   const fromAuth = session.phase === 'auth';
   stopSync();
   await initDB(null);
-  if (fromAuth) go('/', true);
+  if (fromAuth) go(landing(), true);
   set({ phase: 'local' });
 }
 

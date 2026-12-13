@@ -8,6 +8,8 @@ import { ageText, bagGrams, ratingByAge, roastAge } from '../stats';
 import { BagCard } from './coffee/Bag';
 import { AgeRatings } from './coffee/AgeRatings';
 import { DialIn } from './coffee/DialIn';
+import { recipeFromBrew, shareRecipe } from '../share';
+import { useState } from 'preact/hooks';
 
 /** Cea mai bună rețetă: nota cea mai mare, la egalitate cea mai recentă. */
 export function bestBrew(brews: Brew[]): Brew | undefined {
@@ -17,6 +19,7 @@ export function bestBrew(brews: Brew[]): Brew | undefined {
 export function CoffeeDetail({ id }: { id: string }) {
   const { coffees, brews, methods, grinders } = useData();
   const coffee = coffees.find((c) => c.id === id);
+  const [msg, setMsg] = useState('');
 
   if (!coffee) {
     return (
@@ -102,6 +105,7 @@ export function CoffeeDetail({ id }: { id: string }) {
         </div>
       </section>
 
+      {msg && <p class="status done" role="status">{msg}</p>}
       {coffee.tastingNotes && <p class="tasting">{coffee.tastingNotes}</p>}
 
       <dl class="details">
@@ -141,6 +145,12 @@ export function CoffeeDetail({ id }: { id: string }) {
                 <Recipe brew={best} method={method} grinderLabel={grinder?.name} />
                 {grinder && <p class="small muted">{grinder.name}{best.temp ? `, ${best.temp} °C` : ''}</p>}
                 {best.milk && <p class="small muted">{milkLabel(best.milk)}</p>}
+                {(() => {
+                  const r = recipeFromBrew(best, coffee, method, grinder);
+                  return r && (
+                    <button type="button" class="link-btn small best-share" onClick={() => void shareRecipe(r, method.type, setMsg)}>Trimite rețeta unui prieten</button>
+                  );
+                })()}
               </div>
             )}
             {items.length >= 3 && <DialIn brews={items} grinders={grinders} type={method.type} roastDate={coffee.roastDate} bestId={best?.id} />}

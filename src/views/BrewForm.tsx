@@ -15,6 +15,7 @@ import { MilkFields, NextTimeField, PuckFields, ValveFields } from './brew/field
 import { Timer } from './brew/Timer';
 import { guideRatio, guideSteps, guideText, scaleGuide } from '../guide';
 import { ageText, bagState, leftText, roastAge } from '../stats';
+import { recipeFromBrew, shareRecipe } from '../share';
 
 type PlanState = { key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] };
 
@@ -98,6 +99,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   const dateTouched = useRef(d?.date != null);
   const touched = useRef(Boolean(d || existing || query.get('from') || query.get('recipe')));
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
 
   const [flavors, setFlavors] = useState<string[]>(d ? d.flavors : existing?.flavors ?? []);
   const [customFlavor, setCustomFlavor] = useState('');
@@ -235,7 +237,8 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
         <PageHeader title="Preparat nou" backTo="/" />
         <Empty title="Adaugă întâi o cafea">
           <p>Fiecare preparat ține de o cafea, ca să-i poți urmări istoricul.</p>
-          <a class="btn primary" href="#/coffee/new">Adaugă o cafea</a>
+          {/* După ce adaugi cafeaua, revii aici (cu rețeta aleasă, dacă ai venit de la una). */}
+          <a class="btn primary" href="#/coffee/new" onClick={() => sessionStorage.setItem('afterCoffee', location.hash)}>Adaugă o cafea</a>
         </Empty>
       </div>
     );
@@ -331,6 +334,8 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   };
 
   const hint = dialInHint(taste, type);
+  // Rețeta preparatului salvat (valorile de atunci), de trimis altcuiva.
+  const shared = existing ? recipeFromBrew(existing, coffees.find((c) => c.id === existing.coffeeId), method, grinders.find((g) => g.id === existing.grinderId)) : null;
 
   return (
     <div class="page">
@@ -566,6 +571,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
         )}
 
         {error && <p class="error" role="alert">{error}</p>}
+        {note && <p class="status done" role="status">{note}</p>}
         <div class="form-actions">
           <button class="btn primary block" type="submit">
             <Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează preparatul'}
@@ -575,6 +581,11 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
               <a class="btn ghost block" href={`#/brew/new?coffee=${existing.coffeeId}&method=${existing.methodId}&from=${existing.id}`}>
                 <Icon name="repeat" size={18} /> Prepară din nou la fel
               </a>
+              {shared && (
+                <button type="button" class="btn ghost block" onClick={() => void shareRecipe(shared, type, setNote)}>
+                  Trimite rețeta unui prieten
+                </button>
+              )}
               <button type="button" class="btn danger block" onClick={remove}>
                 <Icon name="trash" size={18} /> Șterge preparatul
               </button>
