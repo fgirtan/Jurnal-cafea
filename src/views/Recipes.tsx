@@ -1,28 +1,29 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { useData } from '../db';
-import { Chip, PageHeader } from '../components';
+import { getState, saveMethod, useData } from '../db';
+import { Chip, DurationInput, Empty, Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
 import { METHOD_INFO, OPTIONAL_METHODS, methodInfo } from '../methods';
-import { recipeFacts, recipesFor, type BrewRecipe } from '../recipes';
-import type { MethodType } from '../types';
+import { findRecipe, grindText, isOwnRecipe, ownRecipes, ownerOf, recipeFacts, recipeType, recipesFor, type BrewRecipe } from '../recipes';
+import type { MethodType, Recipe } from '../types';
+import { fmtNum, num, parseTime, uid } from '../util';
 
 const INTRO = 'Puncte de plecare. Râșnițele diferă, așa că gradul de râșnire îl alegi tu după descriere, apoi îl reglezi după gust.';
 
 export function RecipeCard({ r, children }: { r: BrewRecipe; children?: ComponentChildren }) {
   return (
-    <article class="recipe-card">
+    <article class={`recipe-card${isOwnRecipe(r.id) ? ' own' : ''}`}>
       <h3>{r.name}</h3>
       <p class="recipe-facts">
         {recipeFacts(r).map((f) => <span key={f}>{f}</span>)}
       </p>
-      <p class="recipe-steps">{r.steps}</p>
+      {r.steps && <p class="recipe-steps">{r.steps}</p>}
       {children}
     </article>
   );
 }
 
-/** Lista de rețete peste formularul de preparat; alegerea completează câmpurile. */
+/** Lista de rețete peste formularul de preparat; alegerea completează câmpurile. Ale tale vin primele. */
 export function RecipeSheet({ type, onPick, onClose }: { type: MethodType; onPick: (r: BrewRecipe) => void; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,6 +37,12 @@ export function RecipeSheet({ type, onPick, onClose }: { type: MethodType; onPic
       window.removeEventListener('keydown', onKey);
     };
   }, []);
+  const mine = ownRecipes(type);
+  const card = (r: BrewRecipe) => (
+    <RecipeCard key={r.id} r={r}>
+      <button type="button" class="btn small primary" onClick={() => onPick(r)}>Folosește</button>
+    </RecipeCard>
+  );
 
   return (
     <div class="sheet" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -46,14 +53,15 @@ export function RecipeSheet({ type, onPick, onClose }: { type: MethodType; onPic
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </header>
+        {mine.length > 0 && (
+          <>
+            <h3 class="recipe-group">Rețetele mele</h3>
+            <div class="recipe-list">{mine.map(card)}</div>
+            <h3 class="recipe-group">Rețete incluse</h3>
+          </>
+        )}
         <p class="small muted sheet-intro">{INTRO}</p>
-        <div class="recipe-list">
-          {recipesFor(type).map((r) => (
-            <RecipeCard key={r.id} r={r}>
-              <button type="button" class="btn small primary" onClick={() => onPick(r)}>Folosește</button>
-            </RecipeCard>
-          ))}
-        </div>
+        <div class="recipe-list">{recipesFor(type).map(card)}</div>
       </div>
     </div>
   );
@@ -62,12 +70,14 @@ export function RecipeSheet({ type, onPick, onClose }: { type: MethodType; onPic
 /** Metodele care au rețete, în ordinea din formularul de metodă. */
 const RECIPE_TYPES = (Object.keys(METHOD_INFO) as MethodType[]).filter((t) => recipesFor(t).length > 0);
 
-/** Pagina cu toate rețetele, pe metode. */
+/** Pagina cu toate rețetele, pe metode: întâi ale tale, apoi cele incluse. */
 export function RecipesPage({ type }: { type?: string }) {
   const { methods } = useData();
   const current = RECIPE_TYPES.includes(type as MethodType) ? (type as MethodType) : 'v60';
   const method = methods.find((m) => m.type === current);
   const label = methodInfo(current).label;
+  const mine = ownRecipes(current, methods);
+  const brewHref = (r: BrewRecipe) => `#/brew/new?method=${(isOwnRecipe(r.id) && ownerOf(r.id, methods)?.id) || method?.id}&recipe=${r.id}`;
 
   return (
     <div class="page">
@@ -77,7 +87,6 @@ export function RecipesPage({ type }: { type?: string }) {
           <Chip key={t} active={t === current} onClick={() => go(`/recipes/${t}`, true)}>{methodInfo(t).label}</Chip>
         ))}
       </div>
-      <p class="small muted">{INTRO}</p>
       {!method && (
         <p class="status">
           <span>
@@ -86,15 +95,181 @@ export function RecipesPage({ type }: { type?: string }) {
           </span>
         </p>
       )}
+
+      {method && (
+        <section class="own-recipes">
+          <header class="gear-head">
+            <h2 class="section-title">Rețetele mele</h2>
+            <a class="btn small ghost" href={`#/recipe/new?type=${current}`}><Icon name="plus" size={16} /> Adaugă</a>
+          </header>
+          {mine.length === 0 ? (
+            <p class="small muted own-empty">
+              Încă nu ai nicio rețetă {label} a ta. Când prepari după o rețetă și schimbi ceva, o poți păstra ca rețeta ta, din formularul de preparat. Sau apasă „Variantă” la oricare de mai jos.
+            </p>
+          ) : (
+            <div class="recipe-list">
+              {mine.map((r) => (
+                <RecipeCard key={r.id} r={r}>
+                  <div class="recipe-actions">
+                    <a class="btn small primary" href={brewHref(r)}>Prepară</a>
+                    <a class="btn small ghost" href={`#/recipe/${r.id}`}>Modifică</a>
+                  </div>
+                </RecipeCard>
+              ))}
+            </div>
+          )}
+          <h2 class="section-title">Rețete incluse</h2>
+        </section>
+      )}
+
+      <p class="small muted">{INTRO}</p>
       <div class="recipe-list">
         {recipesFor(current).map((r) => (
           <RecipeCard key={r.id} r={r}>
             {method && (
-              <a class="btn small primary" href={`#/brew/new?method=${method.id}&recipe=${r.id}`}>Prepară</a>
+              <div class="recipe-actions">
+                <a class="btn small primary" href={brewHref(r)}>Prepară</a>
+                <a class="btn small ghost" href={`#/recipe/new?from=${r.id}`}>Variantă</a>
+              </div>
             )}
           </RecipeCard>
         ))}
       </div>
+    </div>
+  );
+}
+
+const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
+
+/** Rețeta ta: nouă, variantă a uneia incluse (?from=) sau una existentă de modificat. */
+export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams }) {
+  const { methods, grinders, brews } = useData();
+  const existing = id && isOwnRecipe(id) ? findRecipe(id, methods) : undefined;
+  const from = existing ? undefined : findRecipe(query.get('from'), methods);
+  const asked = query.get('type') ?? '';
+  const type: MethodType =
+    (existing && ownerOf(existing.id, methods)?.type) ||
+    (from && recipeType(from.id, methods)) ||
+    ((Object.keys(METHOD_INFO) as string[]).includes(asked) ? (asked as MethodType) : 'v60');
+  const holder = existing ? ownerOf(existing.id, methods) : methods.find((m) => m.type === type);
+  const info = methodInfo(type);
+  const src = existing ?? from;
+  const lastGrinder = brews.find((b) => methods.some((m) => m.id === b.methodId && m.type === type))?.grinderId ?? '';
+
+  const [name, setName] = useState(existing?.name ?? (from ? `${from.name}, varianta mea` : ''));
+  const [dose, setDose] = useState(s(src?.dose ?? info.defaults.dose));
+  const [water, setWater] = useState(s(src ? src.water : info.defaults.water));
+  const [yld, setYield] = useState(s(src ? src.yield : info.defaults.yield));
+  const [temp, setTemp] = useState(s(src ? src.temp : info.defaults.temp));
+  const [time, setTime] = useState(() => {
+    const t = src ? src.time : info.defaults.time;
+    return t == null ? '' : String(t);
+  });
+  const [grinderId, setGrinderId] = useState(existing ? existing.grinderId ?? '' : lastGrinder);
+  const [setting, setSetting] = useState(existing?.grindSetting ?? '');
+  const [steps, setSteps] = useState(src?.steps ?? '');
+  const [error, setError] = useState('');
+  const backTo = `/recipes/${type}`;
+
+  if (id && !existing) {
+    return (
+      <div class="page">
+        <PageHeader title="Rețetă" backTo="/recipes" />
+        <Empty title="Rețeta nu mai există">
+          <p>Poate ai șters-o de pe alt dispozitiv.</p>
+          <a class="btn primary" href="#/recipes">Înapoi la rețete</a>
+        </Empty>
+      </div>
+    );
+  }
+  if (!holder) {
+    return (
+      <div class="page">
+        <PageHeader title="Rețetă nouă" backTo={backTo} />
+        <Empty title={`Nu ai metoda ${info.label}`}>
+          <p>Rețetele tale stau pe metodă. Adaug-o întâi în Echipament.</p>
+          <a class="btn primary" href={`#/method/new?type=${type}`}>Adaugă {info.label}</a>
+        </Empty>
+      </div>
+    );
+  }
+
+  const grinder = grinders.find((g) => g.id === grinderId);
+  const espresso = type === 'espresso';
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!name.trim()) return setError('Scrie un nume pentru rețetă.');
+    const d = num(dose);
+    if (d == null) return setError('Completează doza.');
+    const t = parseTime(time);
+    if (time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
+    const r: Recipe = {
+      id: existing?.id ?? `my-${uid()}`,
+      name: name.trim(),
+      dose: d,
+      ...(espresso ? { yield: num(yld) ?? undefined } : info.water ? { water: num(water) ?? undefined } : {}),
+      temp: num(temp),
+      time: t,
+      // Fără râșniță și treaptă, păstrăm descrierea rețetei de la care ai pornit (ex. „mediu”).
+      grind: grindText(grinder, setting) || (src && !src.grindSetting ? src.grind : ''),
+      ...(grinderId ? { grinderId } : {}),
+      ...(setting.trim() ? { grindSetting: setting.trim() } : {}),
+      steps: steps.trim(),
+      ...(existing?.base ?? from?.id ? { base: existing?.base ?? from?.id } : {}),
+      createdAt: existing?.createdAt ?? Date.now(),
+    };
+    const h = getState().methods.find((m) => m.id === holder.id) ?? holder;
+    const list = h.recipes ?? [];
+    await saveMethod({ ...h, recipes: list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r] });
+    go(backTo, true);
+  };
+
+  const remove = async () => {
+    if (!existing) return;
+    const n = getState().brews.filter((b) => b.recipe === existing.id).length;
+    if (!confirm(n ? `Ștergi rețeta? Cele ${n} preparate făcute după ea rămân în jurnal.` : 'Ștergi rețeta?')) return;
+    const h = getState().methods.find((m) => m.id === holder.id) ?? holder;
+    await saveMethod({ ...h, recipes: (h.recipes ?? []).filter((x) => x.id !== existing.id) });
+    go(backTo, true);
+  };
+
+  return (
+    <div class="page">
+      <PageHeader title={existing ? 'Rețeta mea' : 'Rețetă nouă'} backTo={backTo} />
+      <form class="form" onSubmit={save}>
+        {from && <p class="small muted">Pornești de la „{from.name}”. Schimbă ce vrei; rețeta inclusă rămâne cum era.</p>}
+        <div class="grid">
+          <Field label="Nume" wide>
+            <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder={`ex. ${info.label} de dimineață`} />
+          </Field>
+          <Field label="Doză" hint="g"><input inputMode="decimal" value={dose} onInput={(e) => setDose((e.target as HTMLInputElement).value)} /></Field>
+          {espresso ? (
+            <Field label="Yield" hint="g"><input inputMode="decimal" value={yld} onInput={(e) => setYield((e.target as HTMLInputElement).value)} /></Field>
+          ) : (
+            info.water && <Field label="Apă" hint="g"><input inputMode="decimal" value={water} onInput={(e) => setWater((e.target as HTMLInputElement).value)} /></Field>
+          )}
+          <Field label="Temperatură" hint="°C, opțional"><input inputMode="decimal" value={temp} onInput={(e) => setTemp((e.target as HTMLInputElement).value)} /></Field>
+          <Field label={info.timeLabel} wide><DurationInput value={time} onChange={setTime} /></Field>
+          <Field label="Râșniță" hint="opțional" wide>
+            <select value={grinderId} onChange={(e) => setGrinderId((e.target as HTMLSelectElement).value)}>
+              <option value="">Fără râșniță anume</option>
+              {grinders.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Grad de râșnire" hint={grinder?.scale || 'sau o descriere'} wide>
+            <input value={setting} onInput={(e) => setSetting((e.target as HTMLInputElement).value)} placeholder={src?.grind || info.grindHint} />
+          </Field>
+          <Field label="Pași" wide>
+            <textarea rows={5} value={steps} onInput={(e) => setSteps((e.target as HTMLTextAreaElement).value)} placeholder="ex. bloom 45 g, 40 s; apoi până la 250 g în două turnări" />
+          </Field>
+        </div>
+        {error && <p class="error" role="alert">{error}</p>}
+        <div class="form-actions">
+          <button class="btn primary block" type="submit"><Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează rețeta'}</button>
+          {existing && <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> Șterge rețeta</button>}
+        </div>
+      </form>
     </div>
   );
 }

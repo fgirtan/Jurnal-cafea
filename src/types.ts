@@ -27,6 +27,7 @@ export interface Grinder {
   type: GrinderType;
   scale: string; // cum se numesc treptele: clicuri, trepte, rotații
   step: number; // pasul butoanelor +/-
+  higherIsFiner?: boolean; // la unele râșnițe numărul mai mare înseamnă mai fin (implicit: mai grosier)
   notes: string;
   createdAt: number;
 }
@@ -61,7 +62,42 @@ export interface Method {
   defaults: MethodDefaults;
   care?: Care; // doar la espresso: întreținerea espressorului
   baskets?: string[]; // doar la espresso: sitele tale pentru portafiltru, scrise de tine
+  recipes?: Recipe[]; // rețetele tale pentru tipul ăsta de metodă
   createdAt: number;
+}
+
+/**
+ * O rețetă: una din cele incluse (src/recipes.ts) sau una a ta, păstrată pe metodă.
+ * temp/time: un număr îl completează, null golește câmpul, lipsa lui păstrează ce era.
+ */
+export interface Recipe {
+  id: string; // la rețetele tale începe cu „my-”
+  name: string;
+  dose: number;
+  water?: number; // apă (metodele cu apă separată)
+  yield?: number; // băutură (espresso)
+  temp?: number | null;
+  time?: number | null; // secunde
+  grind: string; // descrierea râșnirii
+  outText?: string;
+  tempText?: string;
+  timeText?: string;
+  steps: string;
+  // Doar la rețetele tale:
+  grinderId?: string; // râșnița cu care ai făcut-o
+  grindSetting?: string; // treapta de pe râșnița aceea
+  base?: string; // rețeta de la care ai pornit
+  createdAt?: number;
+}
+
+/** Ce schimbi data viitoare, față de preparatul ăsta. */
+export interface NextTime {
+  grind?: number; // -1 mai fin, 1 mai grosier
+  dose?: number; // g
+  out?: number; // g de apă (la espresso: yield)
+  temp?: number; // °C
+  time?: number; // secunde
+  note?: string;
 }
 
 export interface Milk {
@@ -88,7 +124,8 @@ export interface Brew {
   milk?: Milk | null; // doar la espresso
   basket?: string; // doar la espresso: filtrul (sita) din portafiltru
   wdt?: boolean | null; // doar la espresso: ai folosit WDT (null = nenotat)
-  recipe?: string | null; // id-ul rețetei de pornire (src/recipes.ts)
+  recipe?: string | null; // id-ul rețetei de pornire (inclusă sau a ta)
+  next?: NextTime | null; // ce ți-ai propus să schimbi data viitoare
   notes: string;
   createdAt: number;
 }

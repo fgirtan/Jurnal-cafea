@@ -11,6 +11,8 @@ Aplicație web instalabilă (PWA) pentru un jurnal de cafea de specialitate: ce 
 - **Metode de preparare.** Espresso, V60, AeroPress, French press și Moka sunt adăugate din start, fiecare cu valori de pornire. V60 Switch nu îl are oricine, așa că nu apare singur: îl adaugi din Echipament și primește rețetele lui (imersie, hibrid, cu gheață). Poți adăuga și alte metode.
 - **Preparate.** Cafea, metodă, râșniță, grad de râșnire, doză, apă, yield, timp de extracție (cu cronometru), temperatură, notă de la 1 la 5, gust (acru ↔ amar) și note. Raportul se calculează singur. La espresso notezi și sita din portafiltru (sitele tale, din lista espressorului), dacă ai folosit WDT și băutura cu lapte.
 - **Istoric pe cafea și metodă.** În fișa fiecărei cafele vezi preparatele grupate pe metodă și cea mai bună rețetă. La un preparat nou, aplicația pornește de la ultima rețetă cu aceeași cafea și metodă și îți arată și rețeta cea mai bună.
+- **Data viitoare.** La fiecare preparat bifezi ce schimbi data viitoare: mai fin sau mai grosier, doza, apa (sau yield-ul), temperatura, timpul, plus o notă. Echilibrul acru sau amar îți propune direcția râșnirii. La următorul preparat cu aceeași cafea și metodă, planul apare sus și îl aplici dintr-o apăsare; râșnirea se mută cu pasul râșniței, în direcția setată la râșniță (număr mai mare = mai grosier sau mai fin).
+- **Rețetele mele.** Când prepari după o rețetă și schimbi ceva, o poți păstra ca rețeta ta (cu râșnița și treapta ta) sau poți actualiza una de-a ta. Le găsești primele la Rețete și în lista din formular; le poți modifica, șterge sau porni ca „Variantă” dintr-o rețetă inclusă.
 
 ## Citirea pozei
 

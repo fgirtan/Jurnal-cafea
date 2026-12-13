@@ -2163,3 +2163,136 @@ textarea.auto {
   padding: 10px 8px;
   font-weight: 400;
 }
+
+/* Data viitoare: ce schimbi la următorul preparat */
+
+.next-rows {
+  display: grid;
+  gap: 6px;
+}
+
+.next-row {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.next-label {
+  font-size: 0.9375rem;
+  color: var(--ink-2);
+}
+
+.next-row .segmented button {
+  min-height: 38px;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.next-row .segmented button.suggested {
+  outline: 1.5px dashed var(--husk);
+  outline-offset: -3px;
+  color: var(--husk);
+}
+
+.next-row .segmented button small {
+  font-weight: 500;
+}
+
+.next-time > input {
+  margin-top: 8px;
+}
+
+/* Planul de data trecută, sus în formular */
+
+.next-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--washed) 40%, transparent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--washed) 9%, var(--surface));
+}
+
+.next-plan.applied {
+  border-style: dashed;
+}
+
+.next-plan p {
+  margin: 0;
+}
+
+.next-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.next-items span {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--washed) 16%, var(--surface));
+  font-weight: 650;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.next-note {
+  font-style: italic;
+}
+
+.next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Rețeta mea */
+
+.save-recipe {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.save-recipe p {
+  margin: 0;
+}
+
+.recipe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recipe-group {
+  margin: 14px 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.recipe-group + .recipe-list {
+  margin-top: 8px;
+}
+
+.recipe-group + .sheet-intro {
+  margin-top: 4px;
+}
+
+.recipe-card.own {
+  border: 1.5px solid color-mix(in srgb, var(--washed) 35%, transparent);
+}
+
+.own-recipes .section-title:last-child {
+  margin-bottom: 4px;
+}
+
+.own-empty {
+  margin: 0;
+}

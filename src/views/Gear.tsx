@@ -103,6 +103,7 @@ export function GrinderForm({ id }: { id?: string }) {
   const [type, setType] = useState<GrinderType>(existing?.type ?? 'manual');
   const [scale, setScale] = useState(existing?.scale ?? '');
   const [step, setStep] = useState(String(existing?.step ?? 1));
+  const [higherIsFiner, setHigherIsFiner] = useState(existing?.higherIsFiner ?? false);
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [error, setError] = useState('');
 
@@ -115,6 +116,7 @@ export function GrinderForm({ id }: { id?: string }) {
       type,
       scale: scale.trim(),
       step: num(step) || 1,
+      higherIsFiner,
       notes: notes.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -154,6 +156,16 @@ export function GrinderForm({ id }: { id?: string }) {
           <Field label="Pas la +/−">
             <input inputMode="decimal" value={step} onInput={(e) => setStep((e.target as HTMLInputElement).value)} />
           </Field>
+          <div class="field wide">
+            <span class="field-label">Un număr mai mare înseamnă<span class="field-hint">ca „Mai fin” de la „Data viitoare” să meargă în direcția bună</span></span>
+            <div class="segmented" role="radiogroup" aria-label="Un număr mai mare înseamnă">
+              {[false, true].map((finer) => (
+                <button key={String(finer)} type="button" role="radio" aria-checked={higherIsFiner === finer} class={higherIsFiner === finer ? 'active' : ''} onClick={() => setHigherIsFiner(finer)}>
+                  {finer ? 'Mai fin' : 'Mai grosier'}
+                </button>
+              ))}
+            </div>
+          </div>
           <Field label="Note" wide>
             <textarea rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="ex. zero calibrat cu pietrele lipite" />
           </Field>

@@ -3,11 +3,12 @@ import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
 import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
 import { FLAVORS, methodInfo, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint, sameBasket } from '../methods';
-import type { Brew, Method } from '../types';
-import { coffeeTitle, fmtNum, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
+import type { Brew, Method, MethodType, NextTime, Recipe as OwnRecipe } from '../types';
+import { coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { bestBrew } from './CoffeeDetail';
 import { RecipeCard, RecipeSheet } from './Recipes';
-import { findRecipe, recipeType, recipesFor, type BrewRecipe } from '../recipes';
+import { allRecipesFor, findRecipe, grindText, isOwnRecipe, ownerOf, recipeType, type BrewRecipe } from '../recipes';
+import { applyNext, cleanNext, nextLabels, nextSteps, suggestedGrind } from '../nexttime';
 
 interface Values {
   grinderId: string;
@@ -36,16 +37,38 @@ function valuesFrom(b: Brew): Values {
   };
 }
 
-/** Valorile rețetei peste cele propuse; râșnița și gradul rămân ale tale. */
+/** Valorile rețetei peste cele propuse. La cele incluse râșnița și gradul rămân ale tale; la ale tale vin din rețetă. */
 function withRecipe(v: Values, r: BrewRecipe): Values {
+  const ownGrinder = r.grinderId && getState().grinders.some((g) => g.id === r.grinderId);
   return {
     ...v,
+    ...(ownGrinder ? { grinderId: r.grinderId!, grind: r.grindSetting ?? v.grind } : {}),
     dose: s(r.dose),
     water: s(r.water),
     yield: s(r.yield),
     temp: r.temp === undefined ? v.temp : s(r.temp),
     time: r.time === undefined ? v.time : timeStr(r.time),
   };
+}
+
+const joinRo = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} și ${xs[xs.length - 1]}`);
+
+/** Ce ai schimbat față de rețetă, ca „doza 20 → 18 g”. */
+function recipeChanges(v: Values, r: BrewRecipe, type: MethodType, water: boolean): string[] {
+  const out: string[] = [];
+  const cmp = (what: string, now: number | null, was: number | null | undefined, fmt: (n: number) => string) => {
+    if (was === undefined || now === (was ?? null)) return;
+    out.push(`${what} ${was == null ? '—' : fmt(was)} → ${now == null ? '—' : fmt(now)}`);
+  };
+  const g = (n: number) => `${fmtNum(n)} g`;
+  cmp('doza', num(v.dose), r.dose, g);
+  if (type === 'espresso') cmp('yield-ul', num(v.yield), r.yield ?? null, g);
+  else if (water) cmp('apa', num(v.water), r.water ?? null, g);
+  cmp('temperatura', num(v.temp), r.temp, (n) => `${fmtNum(n)}°C`);
+  cmp('timpul', parseTime(v.time), r.time, formatTime);
+  if (r.grinderId && r.grinderId !== v.grinderId) out.push('râșnița');
+  else if (r.grindSetting && v.grind.trim() !== r.grindSetting) out.push(`râșnirea ${r.grindSetting} → ${v.grind.trim() || '—'}`);
+  return out;
 }
 
 /** Pornește de la ultima rețetă cu aceeași cafea și metodă, apoi de la ultima cu metoda, apoi de la valorile metodei. */
@@ -115,6 +138,24 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const [flavors, setFlavors] = useState<string[]>(existing?.flavors ?? []);
   const [customFlavor, setCustomFlavor] = useState('');
 
+  // Ce schimbi data viitoare (se salvează pe preparat) și planul de data trecută (din ultimul preparat).
+  const [next, setNext] = useState<NextTime>(existing?.next ?? {});
+  const pickNext = (k: 'grind' | 'dose' | 'out' | 'temp' | 'time') => (x: number) => setNext((n) => ({ ...n, [k]: n[k] === x ? undefined : x }));
+  const [plan, setPlan] = useState<{ key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] } | null>(null);
+
+  // „Rețeta mea”: schimbările față de rețetă se pot păstra ca rețetă a ta.
+  const [keepRecipe, setKeepRecipe] = useState(false);
+  const [recipeMode, setRecipeMode] = useState<'update' | 'new'>('update');
+  const [recipeName, setRecipeName] = useState('');
+  const [recipeSteps, setRecipeSteps] = useState('');
+  const ownRecipe = isOwnRecipe(recipeId);
+  useEffect(() => {
+    setKeepRecipe(false);
+    setRecipeMode('update');
+    setRecipeName(recipe ? (ownRecipe ? recipe.name : `${recipe.name}, varianta mea`) : '');
+    setRecipeSteps(recipe?.steps ?? '');
+  }, [recipeId]);
+
   const upd = (k: keyof Values) => (val: string | boolean | null) => {
     touched.current = true;
     setV((x) => ({ ...x, [k]: val }));
@@ -173,6 +214,23 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const best = bestBrew(combo);
   const grinder = grinders.find((g) => g.id === v.grinderId);
 
+  const lastPlan = !existing && last?.next ? cleanNext(last.next) : null;
+  const planNow = plan?.key === last?.id ? plan : null;
+  const planLabels = lastPlan ? nextLabels(lastPlan, type) : [];
+  const applyPlan = () => {
+    if (!lastPlan || !last) return;
+    touched.current = true;
+    const { values, skipped } = applyNext(v, lastPlan, type, info.water, grinder);
+    setPlan({ key: last.id, state: 'applied', before: v, skipped });
+    setV(values);
+  };
+  const undoPlan = () => {
+    if (planNow?.before) setV(planNow.before);
+    setPlan(null);
+  };
+
+  const changes = recipe ? recipeChanges(v, recipe, type, info.water) : [];
+
   if (coffees.length === 0) {
     return (
       <div class="page">
@@ -191,6 +249,27 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
     if (!methodId) return setError('Alege metoda de preparare.');
     const t = parseTime(v.time);
     if (v.time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
+    // Rețeta ta: o actualizezi pe cea după care ai preparat sau faci una nouă, pe metoda asta.
+    let mine: OwnRecipe | null = null;
+    let holderId = methodId;
+    if (recipe && keepRecipe && changes.length) {
+      const update = ownRecipe && recipeMode === 'update';
+      if (update) holderId = ownerOf(recipe.id)?.id ?? methodId;
+      mine = {
+        id: update ? recipe.id : `my-${uid()}`,
+        name: recipeName.trim() || recipe.name,
+        dose: num(v.dose) ?? recipe.dose,
+        ...(type === 'espresso' ? { yield: num(v.yield) ?? undefined } : info.water ? { water: num(v.water) ?? undefined } : {}),
+        temp: num(v.temp),
+        time: t,
+        grind: grindText(grinder, v.grind) || recipe.grind,
+        ...(v.grinderId ? { grinderId: v.grinderId } : {}),
+        ...(v.grind.trim() ? { grindSetting: v.grind.trim() } : {}),
+        steps: recipeSteps.trim(),
+        ...(ownRecipe ? (recipe.base ? { base: recipe.base } : {}) : { base: recipe.id }),
+        createdAt: update ? recipe.createdAt ?? Date.now() : Date.now(),
+      };
+    }
     const brew: Brew = {
       id: existing?.id ?? uid(),
       // Câmpul are precizie de minut; dacă nu a fost modificat, păstrăm ora exactă (ordinea în jurnal).
@@ -210,7 +289,8 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
       milk: info.milk && v.milkOn ? { drink: v.milkDrink, type: v.milkType, amount: num(v.milkAmount) } : null,
       basket: info.puck ? v.basket.trim() : '',
       wdt: info.puck ? v.wdt : null,
-      recipe: recipeId,
+      recipe: mine?.id ?? recipeId,
+      next: cleanNext(next),
       notes: notes.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -219,6 +299,12 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
     const fresh = getState().methods.find((m) => m.id === methodId);
     if (fresh && brew.basket && !(fresh.baskets ?? []).some((x) => sameBasket(x, brew.basket!))) {
       await saveMethod({ ...fresh, baskets: [...(fresh.baskets ?? []), brew.basket] });
+    }
+    const holder = mine && getState().methods.find((m) => m.id === holderId);
+    if (mine && holder) {
+      const list = holder.recipes ?? [];
+      const r = mine;
+      await saveMethod({ ...holder, recipes: list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r] });
     }
     if (existing) back('/');
     else go('/', true);
@@ -259,9 +345,9 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
             ))}
           </div>
           {methods.length === 0 && <p class="small muted">Nu ai nicio metodă. <a href="#/gear">Adaugă una în Echipament.</a></p>}
-          {recipesFor(type).length > 0 && (
+          {allRecipesFor(type, methods).length > 0 && (
             <button type="button" class="btn ghost small recipes-btn" onClick={() => setShowRecipes(true)}>
-              <Icon name="journal" size={16} /> {recipe ? 'Altă rețetă' : `Rețete ${info.label} (${recipesFor(type).length})`}
+              <Icon name="journal" size={16} /> {recipe ? 'Altă rețetă' : `Rețete ${info.label} (${allRecipesFor(type, methods).length})`}
             </button>
           )}
         </div>
@@ -275,6 +361,33 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
           </div>
         )}
         {showRecipes && <RecipeSheet type={type} onPick={pickRecipe} onClose={() => setShowRecipes(false)} />}
+
+        {lastPlan && last && planNow?.state !== 'dismissed' && (
+          <div class={`next-plan${planNow?.state === 'applied' ? ' applied' : ''}`} role="status">
+            <span class="prev-label">
+              {planNow?.state === 'applied' ? 'Am aplicat ce ți-ai propus data trecută' : `Data trecută (${shortDate(last.date)}) ți-ai propus`}
+            </span>
+            {planLabels.length > 0 && (
+              <p class="next-items">{planLabels.map((l) => <span key={l}>{l}</span>)}</p>
+            )}
+            {lastPlan.note && <p class="next-note">„{lastPlan.note}”</p>}
+            {planNow?.skipped && planNow.skipped.length > 0 && (
+              <p class="small">Nu am putut schimba {joinRo(planNow.skipped)}: câmpul e gol sau nu e un număr. Schimbă-l tu.</p>
+            )}
+            <div class="next-actions">
+              {planNow?.state === 'applied' ? (
+                <button type="button" class="btn small ghost" onClick={undoPlan}>Anulează</button>
+              ) : (
+                <>
+                  {planLabels.length > 0 && <button type="button" class="btn small primary" onClick={applyPlan}>Aplică</button>}
+                  <button type="button" class="btn small ghost" onClick={() => setPlan({ key: last.id, state: 'dismissed' })}>
+                    {planLabels.length > 0 ? 'Nu acum' : 'Am reținut'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         {(last || best) && (
           <div class="previous">
@@ -438,6 +551,25 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
             </div>
             {hint && <p class="hint">{hint}</p>}
           </div>
+          <div class="field wide next-time">
+            <span class="field-label">Data viitoare<span class="field-hint">îți amintesc la următorul preparat cu cafeaua asta</span></span>
+            <div class="next-rows">
+              <NextRow label="Râșnire" value={next.grind} suggested={suggestedGrind(taste)} options={[[-1, 'Mai fin'], [1, 'Mai grosier']]} onPick={pickNext('grind')} />
+              <NextRow label="Doză" value={next.dose} options={pm(nextSteps(type).dose, ' g')} onPick={pickNext('dose')} />
+              <NextRow label={type === 'espresso' ? 'Yield' : 'Apă'} value={next.out} options={pm(nextSteps(type).out, ' g')} onPick={pickNext('out')} />
+              <NextRow label="Temperatură" value={next.temp} options={pm(nextSteps(type).temp, '°C')} onPick={pickNext('temp')} />
+              <NextRow label="Timp" value={next.time} options={pm(nextSteps(type).time, ' s')} onPick={pickNext('time')} />
+            </div>
+            <input
+              value={next.note ?? ''}
+              placeholder="Altceva, ex. bloom 45 s"
+              aria-label="Notă pentru data viitoare"
+              onInput={(e) => {
+                const note = (e.target as HTMLInputElement).value;
+                setNext((n) => ({ ...n, note }));
+              }}
+            />
+          </div>
           <Field label="Note" wide>
             <textarea rows={3} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="Ce ai simțit, ce schimbi data viitoare" />
           </Field>
@@ -448,6 +580,40 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
               }} />
           </Field>
         </div>
+
+        {recipe && changes.length > 0 && (
+          <div class="save-recipe">
+            <button type="button" role="switch" aria-checked={keepRecipe} class="switch" onClick={() => setKeepRecipe(!keepRecipe)}>
+              <span class="switch-track" aria-hidden="true"><span class="switch-thumb" /></span>
+              <span>{ownRecipe ? 'Păstrează schimbările în rețeta mea' : 'Salvează ca rețeta mea'}</span>
+            </button>
+            <p class="small muted">Față de „{recipe.name}” ai schimbat {joinRo(changes)}.</p>
+            {keepRecipe && (
+              <>
+                {ownRecipe && (
+                  <div class="segmented" role="radiogroup" aria-label="Unde păstrezi schimbările">
+                    {(['update', 'new'] as const).map((m) => (
+                      <button key={m} type="button" role="radio" aria-checked={recipeMode === m} class={recipeMode === m ? 'active' : ''} onClick={() => {
+                          setRecipeMode(m);
+                          if (m === 'new' && recipeName.trim() === recipe.name) setRecipeName(`${recipe.name}, altă variantă`);
+                          if (m === 'update' && recipeName.trim() === `${recipe.name}, altă variantă`) setRecipeName(recipe.name);
+                        }}>
+                        {m === 'update' ? 'Actualizează rețeta' : 'Rețetă nouă'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Field label="Numele rețetei" wide>
+                  <input value={recipeName} onInput={(e) => setRecipeName((e.target as HTMLInputElement).value)} />
+                </Field>
+                <Field label="Pași" hint="cum o prepari" wide>
+                  <textarea rows={4} value={recipeSteps} onInput={(e) => setRecipeSteps((e.target as HTMLTextAreaElement).value)} />
+                </Field>
+                <p class="small muted">O găsești la Rețete, sus, la „Rețetele mele”, cu valorile de azi și râșnița ta.</p>
+              </>
+            )}
+          </div>
+        )}
 
         {error && <p class="error" role="alert">{error}</p>}
         <div class="form-actions">
@@ -466,6 +632,35 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Perechea −/+ pentru un rând din „Data viitoare”. */
+const pm = (step: number, unit: string): [number, string][] => [[-step, `−${fmtNum(step)}${unit}`], [step, `+${fmtNum(step)}${unit}`]];
+
+/** Un rând din „Data viitoare”: două variante, a doua atingere pe aceeași o anulează. */
+function NextRow({ label, value, options, suggested, onPick }: {
+  label: string;
+  value?: number;
+  options: [number, string][];
+  suggested?: number;
+  onPick: (n: number) => void;
+}) {
+  return (
+    <div class="next-row">
+      <span class="next-label">{label}</span>
+      <div class="segmented" role="radiogroup" aria-label={`Data viitoare: ${label.toLowerCase()}`}>
+        {options.map(([n, text]) => {
+          const hinted = suggested === n && value !== n;
+          return (
+            <button key={n} type="button" role="radio" aria-checked={value === n} class={`${value === n ? 'active' : ''}${hinted ? ' suggested' : ''}`} onClick={() => onPick(n)}>
+              {text}
+              {hinted && <small> · sugerat</small>}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

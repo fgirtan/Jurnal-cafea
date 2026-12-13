@@ -8,7 +8,7 @@ import { CoffeeDetail } from './views/CoffeeDetail';
 import { BrewForm } from './views/BrewForm';
 import { Gear, GrinderForm, MethodForm } from './views/Gear';
 import { Settings } from './views/Settings';
-import { RecipesPage } from './views/Recipes';
+import { RecipeForm, RecipesPage } from './views/Recipes';
 import { CarePage } from './views/Care';
 import { Auth, NewPassword } from './views/Auth';
 import { useSession } from './session';
@@ -44,11 +44,12 @@ export function App() {
   else if (a === 'method') view = <MethodForm key={`${b}?${query}`} id={b === 'new' ? undefined : b} type={query.get('type')} />;
   else if (a === 'settings') view = <Settings />;
   else if (a === 'recipes') view = <RecipesPage type={b} />;
+  else if (a === 'recipe') view = <RecipeForm key={`${b}?${query}`} id={b === 'new' ? undefined : b} query={query} />;
   else if (a === 'care') view = <CarePage key={b} id={b} />;
   else view = <Journal />;
 
   if (a === 'coffee') tab = 'coffees';
-  if (a === 'grinder' || a === 'method' || a === 'recipes' || a === 'care') tab = 'gear';
+  if (a === 'grinder' || a === 'method' || a === 'recipes' || a === 'recipe' || a === 'care') tab = 'gear';
 
   return (
     <>

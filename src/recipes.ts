@@ -1,25 +1,9 @@
-import type { MethodType } from './types';
+import type { Grinder, Method, MethodType, Recipe } from './types';
+import { getState } from './db';
 import { fmtNum, formatTime } from './util';
 
-/**
- * Rețete de pornire pentru fiecare metodă. Numerele completează formularul de preparat;
- * textele (tempText, timeText, outText) se afișează când rețeta dă un interval sau ceva în plus.
- * temp/time: un număr îl completează, null golește câmpul, lipsa lui păstrează ce era.
- */
-export interface BrewRecipe {
-  id: string;
-  name: string;
-  dose: number;
-  water?: number; // apă (metodele cu apă separată)
-  yield?: number; // băutură (espresso)
-  temp?: number | null;
-  time?: number | null; // secunde
-  grind: string;
-  outText?: string;
-  tempText?: string;
-  timeText?: string;
-  steps: string;
-}
+/** Rețetele incluse; ale tale au aceeași formă și stau pe metodă (Method.recipes). */
+export type BrewRecipe = Recipe;
 
 export const RECIPES: Partial<Record<MethodType, BrewRecipe[]>> = {
   v60: [
@@ -221,10 +205,30 @@ export const RECIPES: Partial<Record<MethodType, BrewRecipe[]>> = {
   ],
 };
 
+/** Rețetele incluse pentru un tip de metodă. */
 export const recipesFor = (type: MethodType): BrewRecipe[] => RECIPES[type] ?? [];
 
-export function findRecipe(id: string | null | undefined): BrewRecipe | undefined {
+export const isOwnRecipe = (id: string | null | undefined) => Boolean(id?.startsWith('my-'));
+
+/** Metoda pe care e păstrată una din rețetele tale. */
+export function ownerOf(id: string, methods: Method[] = getState().methods): Method | undefined {
+  return methods.find((m) => m.recipes?.some((r) => r.id === id));
+}
+
+/** Rețetele tale pentru un tip de metodă (de pe toate metodele de tipul ăsta), cele mai noi primele. */
+export function ownRecipes(type: MethodType, methods: Method[] = getState().methods): BrewRecipe[] {
+  return methods
+    .filter((m) => m.type === type)
+    .flatMap((m) => m.recipes ?? [])
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+/** Întâi ale tale, apoi cele incluse. */
+export const allRecipesFor = (type: MethodType, methods?: Method[]) => [...ownRecipes(type, methods), ...recipesFor(type)];
+
+export function findRecipe(id: string | null | undefined, methods?: Method[]): BrewRecipe | undefined {
   if (!id) return undefined;
+  if (isOwnRecipe(id)) return ownerOf(id, methods)?.recipes?.find((r) => r.id === id);
   for (const list of Object.values(RECIPES)) {
     const r = list?.find((x) => x.id === id);
     if (r) return r;
@@ -232,8 +236,16 @@ export function findRecipe(id: string | null | undefined): BrewRecipe | undefine
   return undefined;
 }
 
-export function recipeType(id: string): MethodType | undefined {
+export function recipeType(id: string, methods?: Method[]): MethodType | undefined {
+  if (isOwnRecipe(id)) return ownerOf(id, methods)?.type;
   return (Object.keys(RECIPES) as MethodType[]).find((t) => RECIPES[t]?.some((r) => r.id === id));
+}
+
+/** „Comandante: 24 clicuri”, ca descriere de râșnire într-o rețetă a ta. */
+export function grindText(grinder: Grinder | undefined, setting: string): string {
+  const s = setting.trim();
+  if (!s) return '';
+  return grinder ? `${grinder.name}: ${s}${grinder.scale ? ` ${grinder.scale}` : ''}` : s;
 }
 
 /** Rândul scurt cu parametrii: doză → apă, temperatură, râșnire, timp. */
