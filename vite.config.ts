@@ -3,7 +3,7 @@ import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // GitHub Pages serves the app from /<repo>/
-const base = process.env.BASE_PATH ?? '/jurnal-cafea/';
+const base = process.env.BASE_PATH ?? '/Jurnal-cafea/';
 
 export default defineConfig({
   base,

@@ -2,7 +2,7 @@
 
 Aplicație web instalabilă (PWA) pentru un jurnal de cafea de specialitate: ce cafele ai, cu ce râșnițe și metode le prepari, și cum a ieșit fiecare preparat.
 
-**Deschide aplicația:** https://fgirtan.github.io/jurnal-cafea/
+**Deschide aplicația:** https://fgirtan.github.io/Jurnal-cafea/
 
 ## Ce face
 
