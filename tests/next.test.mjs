@@ -34,6 +34,7 @@ const pickRecipe = async (name) => {
   await page.click('.recipes-btn');
   await page.waitForSelector('.sheet .recipe-card');
   await page.locator('.sheet .recipe-card', { has: page.locator('h3', { hasText: name }) }).first().locator('button:has-text("Folosește")').click();
+  await page.waitForSelector('.sheet', { state: 'detached' });
   await page.waitForSelector('.chosen-recipe');
 };
 
@@ -201,6 +202,7 @@ const firstTwo = await page.locator('.sheet .recipe-card h3').evaluateAll((els) 
 check('ale tale sus, cea mai nouă prima', JSON.stringify(firstTwo) === JSON.stringify(['Hoffmann 16 g, altă variantă', 'Hoffmann 16 g']), JSON.stringify(firstTwo));
 await page.screenshot({ path: 'n6-sheet.png' });
 await page.keyboard.press('Escape');
+await page.waitForSelector('.sheet', { state: 'detached' });
 await page.waitForTimeout(200);
 // pe espresso nu apar
 await methodChip('Espresso').click();

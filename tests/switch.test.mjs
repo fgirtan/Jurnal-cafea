@@ -91,6 +91,7 @@ await page.waitForSelector('.sheet .recipe-card');
 check('foaia arată rețetele Switch', (await page.textContent('#sheet-title'))?.trim() === 'Rețete V60 Switch' && (await page.locator('.sheet .recipe-card').count()) === 15);
 await page.screenshot({ path: 's5-sheet.png' });
 await page.click('.sheet .recipe-card:has-text("Tetsu Kasuya, hibrid") button:has-text("Folosește")');
+await page.waitForSelector('.sheet', { state: 'detached' });
 await page.waitForSelector('.chosen-recipe');
 const v = await vals();
 check('Kasuya completează formularul', v.dose === '20' && v.water === '280' && v.temp === '90' && v.time === '3:0', JSON.stringify(v));
@@ -104,6 +105,7 @@ await page.click('.recipes-btn');
 await page.waitForSelector('.sheet .recipe-card');
 check('foaia V60 fără rețete Switch', (await page.locator('.sheet .recipe-card:has-text("supapa")').count()) === 0 && (await page.locator('.sheet .recipe-card').count()) === 15);
 await page.keyboard.press('Escape');
+await page.waitForSelector('.sheet', { state: 'detached' });
 await page.waitForTimeout(200);
 
 // înapoi pe Switch, Kasuya și salvăm
@@ -111,6 +113,7 @@ await methodChip('V60 Switch').click();
 await page.waitForTimeout(150);
 await page.click('.recipes-btn');
 await page.click('.sheet .recipe-card:has-text("Tetsu Kasuya, hibrid") button:has-text("Folosește")');
+await page.waitForSelector('.sheet', { state: 'detached' });
 await page.click('button:has-text("Salvează preparatul")');
 await page.waitForSelector('.brew-row');
 const meta = (await page.textContent('.brew-row'))?.trim();
@@ -127,6 +130,7 @@ check('următorul Switch pornește de la ultimul', v2.dose === '20' && v2.water 
 // cold brew: temperatura și timpul se golesc
 await page.click('.recipes-btn');
 await page.click('.sheet .recipe-card:has-text("Cold brew peste noapte") button:has-text("Folosește")');
+await page.waitForSelector('.sheet', { state: 'detached' });
 await page.waitForSelector('.chosen-recipe');
 const v3 = await vals();
 check('cold brew golește temperatura și timpul', v3.temp === '' && v3.time === ':' || v3.time === '', JSON.stringify(v3));

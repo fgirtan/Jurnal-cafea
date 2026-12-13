@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { getState, saveMethod, useData } from '../db';
 import { Chip, DurationInput, Empty, Field, Icon, PageHeader } from '../components';
@@ -26,7 +26,8 @@ export function RecipeCard({ r, children }: { r: BrewRecipe; children?: Componen
 /** Lista de rețete peste formularul de preparat; alegerea completează câmpurile. Ale tale vin primele. */
 export function RecipeSheet({ type, onPick, onClose }: { type: MethodType; onPick: (r: BrewRecipe) => void; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Imediat ce apare foaia: focus și Escape merg de la primul cadru.
+  useLayoutEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     panel.current?.focus();

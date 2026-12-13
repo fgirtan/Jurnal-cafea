@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Brew, Method } from './types';
 import { methodInfo, ratio } from './methods';
 import { fmtNum, formatTime, parseTime } from './util';
@@ -218,7 +218,8 @@ export function DurationInput({ value, onChange, label = 'Durată' }: { value: s
   };
 
   // Valoarea se poate schimba din afară (cronometru, „Folosește", altă metodă).
-  useEffect(() => {
+  // Înainte de desenare, ca să nu apară un cadru cu valoarea veche.
+  useLayoutEffect(() => {
     if (parseTime(value) !== total(min, sec)) setParts(split(value));
   }, [value]);
 

@@ -52,6 +52,7 @@ await page.waitForSelector('.sheet .recipe-card');
 log('sheet cards:', await page.locator('.sheet .recipe-card').count(), '| body scroll locked:', await page.evaluate(() => document.body.style.overflow));
 await page.screenshot({ path: 'r2-sheet.png' });
 await page.click('.sheet .recipe-card:has-text("Tetsu Kasuya 4:6") button:has-text("Folosește")');
+await page.waitForSelector('.sheet', { state: 'detached' });
 await page.waitForSelector('.chosen-recipe');
 log('after Kasuya:', JSON.stringify(await vals()), '| sheet closed:', !(await page.isVisible('.sheet')));
 await page.screenshot({ path: 'r3-chosen.png' });

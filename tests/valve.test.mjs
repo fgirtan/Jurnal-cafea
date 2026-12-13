@@ -20,6 +20,7 @@ const pickRecipe = async (name) => {
   await page.click('.recipes-btn');
   await page.waitForSelector('.sheet .recipe-card');
   await page.locator('.sheet .recipe-card', { has: page.locator('h3', { hasText: name }) }).first().locator('button:has-text("Folosește")').click();
+  await page.waitForSelector('.sheet', { state: 'detached' });
   await page.waitForSelector('.chosen-recipe');
 };
 const newBrew = async () => {
