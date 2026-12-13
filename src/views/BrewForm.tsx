@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
 import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
-import { FLAVORS, METHOD_INFO, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint, sameBasket } from '../methods';
+import { FLAVORS, methodInfo, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint, sameBasket } from '../methods';
 import type { Brew, Method } from '../types';
 import { coffeeTitle, fmtNum, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { bestBrew } from './CoffeeDetail';
@@ -92,7 +92,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   });
   const method = methods.find((m) => m.id === methodId);
   const type = method?.type ?? 'other';
-  const info = METHOD_INFO[type];
+  const info = methodInfo(type);
 
   const fromBrew = query.get('from') ? brews.find((b) => b.id === query.get('from')) : undefined;
   const queryRecipe = findRecipe(query.get('recipe'));

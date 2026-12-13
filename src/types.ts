@@ -1,4 +1,4 @@
-export type MethodType = 'espresso' | 'v60' | 'aeropress' | 'french' | 'moka' | 'other';
+export type MethodType = 'espresso' | 'v60' | 'switch' | 'aeropress' | 'french' | 'moka' | 'other';
 export type GrinderType = 'manual' | 'electric';
 
 export interface Coffee {

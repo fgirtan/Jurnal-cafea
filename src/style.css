@@ -1645,6 +1645,11 @@ textarea.auto {
   margin-top: 14px;
 }
 
+/* Propunerile de sub lista de metode (V60 Switch, metodele standard): câte una pe rând. */
+.gear-section > .link-btn {
+  display: block;
+}
+
 .recipe-list {
   display: grid;
   gap: 10px;

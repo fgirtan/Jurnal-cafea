@@ -33,6 +33,15 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
     defaults: { dose: 15, water: 250, time: 180, temp: 94 },
     grindHint: 'mediu-fin',
   },
+  switch: {
+    label: 'V60 Switch',
+    water: true,
+    yieldLabel: 'Yield',
+    yieldHint: 'grame de băutură, opțional',
+    timeLabel: 'Timp total',
+    defaults: { dose: 15, water: 250, time: 180, temp: 93 },
+    grindHint: 'mediu',
+  },
   aeropress: {
     label: 'AeroPress',
     water: true,
@@ -71,7 +80,14 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
   },
 };
 
+/** Metodele pe care le are aproape oricine: vin gata adăugate în jurnal. */
 export const BUILTIN_METHODS: MethodType[] = ['espresso', 'v60', 'aeropress', 'french', 'moka'];
+
+/** Ustensile pe care nu le are toată lumea: nu se adaugă singure, doar le propunem. */
+export const OPTIONAL_METHODS: MethodType[] = ['switch'];
+
+/** Descrierea unui tip de metodă; un tip necunoscut (dintr-o versiune mai nouă) se vede ca „Altă metodă”. */
+export const methodInfo = (type: MethodType): MethodInfo => METHOD_INFO[type] ?? METHOD_INFO.other;
 
 /** Raportul cafea:apă (sau cafea:băutură la espresso). */
 export function ratio(b: Pick<Brew, 'dose' | 'water' | 'yield'>, type: MethodType): string | null {

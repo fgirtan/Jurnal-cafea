@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Brew, Method } from './types';
-import { METHOD_INFO, ratio } from './methods';
+import { methodInfo, ratio } from './methods';
 import { fmtNum, formatTime, parseTime } from './util';
 import { back } from './router';
 
@@ -87,7 +87,7 @@ function Cherry({ filled }: { filled: boolean }) {
 /** Rețeta pe un rând: doza → yield, raport, timp, râșniță. */
 export function Recipe({ brew, method, grinderLabel }: { brew: Brew; method?: Method; grinderLabel?: string }) {
   const type = method?.type ?? 'other';
-  const info = METHOD_INFO[type];
+  const info = methodInfo(type);
   const out = type === 'espresso' ? brew.yield : info.water ? brew.water ?? brew.yield : brew.yield;
   const r = ratio(brew, type);
   return (

@@ -41,7 +41,7 @@ export function App() {
   else if (a === 'coffee' && b) view = <CoffeeDetail id={b} />;
   else if (a === 'gear') view = <Gear />;
   else if (a === 'grinder') view = <GrinderForm key={b} id={b === 'new' ? undefined : b} />;
-  else if (a === 'method') view = <MethodForm key={b} id={b === 'new' ? undefined : b} />;
+  else if (a === 'method') view = <MethodForm key={`${b}?${query}`} id={b === 'new' ? undefined : b} type={query.get('type')} />;
   else if (a === 'settings') view = <Settings />;
   else if (a === 'recipes') view = <RecipesPage type={b} />;
   else if (a === 'care') view = <CarePage key={b} id={b} />;

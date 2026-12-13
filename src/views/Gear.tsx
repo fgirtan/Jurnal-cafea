@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { deleteGrinder, deleteMethod, getState, saveGrinder, saveMethod, useData } from '../db';
 import { DurationInput, Empty, Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
-import { BUILTIN_METHODS, METHOD_INFO, sameBasket } from '../methods';
+import { BUILTIN_METHODS, METHOD_INFO, OPTIONAL_METHODS, methodInfo, sameBasket } from '../methods';
 import { CareSummary } from './Care';
 import type { Grinder, GrinderType, Method, MethodType } from '../types';
 import { fmtNum, formatTime, num, parseTime, uid } from '../util';
@@ -11,11 +11,12 @@ export function Gear() {
   const { grinders, methods, brews } = useData();
   const uses = (pred: (b: { grinderId: string; methodId: string }) => boolean) => brews.filter(pred).length;
   const missing = BUILTIN_METHODS.filter((t) => !methods.some((m) => m.type === t));
+  const extras = OPTIONAL_METHODS.filter((t) => !methods.some((m) => m.type === t));
 
   const addMissing = async () => {
     const now = Date.now();
     for (const [i, type] of missing.entries()) {
-      await saveMethod({ id: uid(), type, name: METHOD_INFO[type].label, notes: '', defaults: { ...METHOD_INFO[type].defaults }, createdAt: now + i });
+      await saveMethod({ id: uid(), type, name: methodInfo(type).label, notes: '', defaults: { ...methodInfo(type).defaults }, createdAt: now + i });
     }
   };
 
@@ -63,7 +64,7 @@ export function Gear() {
             return (
               <li key={m.id}>
                 <a class="gear-row" href={`#/method/${m.id}`}>
-                  <span class="gear-kind">{METHOD_INFO[m.type].label}</span>
+                  <span class="gear-kind">{methodInfo(m.type).label}</span>
                   <span class="gear-name">{m.name}</span>
                   <span class="muted small">
                     {[d.dose && `${fmtNum(d.dose)} g`, d.water && `${fmtNum(d.water)} g apă`, d.yield && `${fmtNum(d.yield)} g yield`, d.time && formatTime(d.time), m.baskets?.length && sitesWord(m.baskets.length)].filter(Boolean).join(', ')}
@@ -77,9 +78,14 @@ export function Gear() {
         <a class="btn ghost block recipes-link" href="#/recipes">
           <Icon name="journal" size={18} /> Rețete pentru fiecare metodă
         </a>
+        {extras.map((t) => (
+          <a key={t} class="link-btn" href={`#/method/new?type=${t}`}>
+            Ai și un {methodInfo(t).label}? Adaugă-l ca metodă separată, cu rețetele lui.
+          </a>
+        ))}
         {missing.length > 0 && (
           <button type="button" class="link-btn" onClick={addMissing}>
-            Adaugă metodele standard care lipsesc: {missing.map((t) => METHOD_INFO[t].label).join(', ')}
+            Adaugă metodele standard care lipsesc: {missing.map((t) => methodInfo(t).label).join(', ')}
           </button>
         )}
       </section>
@@ -162,12 +168,12 @@ export function GrinderForm({ id }: { id?: string }) {
   );
 }
 
-export function MethodForm({ id }: { id?: string }) {
+export function MethodForm({ id, type: asked }: { id?: string; type?: string | null }) {
   const existing = id ? getState().methods.find((m) => m.id === id) : undefined;
-  const [type, setType] = useState<MethodType>(existing?.type ?? 'v60');
+  const [type, setType] = useState<MethodType>(existing?.type ?? (asked && Object.keys(METHOD_INFO).includes(asked) ? (asked as MethodType) : 'v60'));
   const [name, setName] = useState(existing?.name ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
-  const d = existing?.defaults ?? METHOD_INFO[type].defaults;
+  const d = existing?.defaults ?? methodInfo(type).defaults;
   const [dose, setDose] = useState(fmtNum(d.dose));
   const [water, setWater] = useState(fmtNum(d.water));
   const [yld, setYield] = useState(fmtNum(d.yield));
@@ -176,7 +182,7 @@ export function MethodForm({ id }: { id?: string }) {
   const [baskets, setBaskets] = useState<string[]>(existing?.baskets ?? []);
   const [newBasket, setNewBasket] = useState('');
   const [error, setError] = useState('');
-  const info = METHOD_INFO[type];
+  const info = methodInfo(type);
 
   const withNewBasket = (list: string[]) => {
     const b = newBasket.trim();
@@ -190,7 +196,7 @@ export function MethodForm({ id }: { id?: string }) {
   const pickType = (t: MethodType) => {
     setType(t);
     if (!existing) {
-      const nd = METHOD_INFO[t].defaults;
+      const nd = methodInfo(t).defaults;
       setDose(fmtNum(nd.dose));
       setWater(fmtNum(nd.water));
       setYield(fmtNum(nd.yield));
@@ -246,7 +252,7 @@ export function MethodForm({ id }: { id?: string }) {
           <div class="chips wrap" role="radiogroup" aria-label="Tip metodă">
             {(Object.keys(METHOD_INFO) as MethodType[]).map((t) => (
               <button key={t} type="button" role="radio" aria-checked={type === t} class={`chip${type === t ? ' active' : ''}`} onClick={() => pickType(t)}>
-                {METHOD_INFO[t].label}
+                {methodInfo(t).label}
               </button>
             ))}
           </div>

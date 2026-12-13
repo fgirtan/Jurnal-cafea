@@ -1,7 +1,7 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Backup, Brew, Coffee, Grinder, Method } from './types';
-import { BUILTIN_METHODS, METHOD_INFO } from './methods';
+import { BUILTIN_METHODS, methodInfo } from './methods';
 import { uid } from './util';
 
 export type StoreName = 'coffees' | 'grinders' | 'methods' | 'brews';
@@ -181,9 +181,9 @@ function defaultMethods(): Method[] {
   return BUILTIN_METHODS.map((type, i) => ({
     id: uid(),
     type,
-    name: METHOD_INFO[type].label,
+    name: methodInfo(type).label,
     notes: '',
-    defaults: { ...METHOD_INFO[type].defaults },
+    defaults: { ...methodInfo(type).defaults },
     createdAt: now + i,
   }));
 }
