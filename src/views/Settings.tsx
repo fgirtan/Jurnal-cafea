@@ -2,12 +2,12 @@ import { useRef, useState } from 'preact/hooks';
 import { exportBackup, importBackup, useData, wipeAll } from '../db';
 import { Field, PageHeader } from '../components';
 import { DEFAULT_MODEL, MODELS, getApiKey, getModel, setApiKey } from '../extract/settings';
-import { cloudEnabled } from '../supabase';
+import { appUrl, cloudEnabled } from '../supabase';
 import { goToSignIn, signOut, useSession } from '../session';
 import { syncNow, useSyncStatus, type SyncStatus } from '../sync';
-import { clock, dayLabel } from '../util';
+import { clock, dayLabel, deNum } from '../util';
 
-const changes = (n: number) => (n === 1 ? 'o modificare' : `${n} modificări`);
+const changes = (n: number) => (n === 1 ? 'o modificare' : `${deNum(n)} modificări`);
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function syncLine(s: SyncStatus): string {
@@ -21,6 +21,26 @@ function syncLine(s: SyncStatus): string {
   return '';
 }
 
+/** Meniul de partajare al telefonului; unde nu există, copiază linkul. */
+async function shareApp(say: (m: string) => void) {
+  const url = appUrl();
+  const text = 'Jurnal de cafea: îți notezi cafelele, rețetele și fiecare preparat.';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Jurnal de cafea', text, url });
+    } catch {
+      // Ai închis meniul: nimic de făcut.
+    }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    say(`Am copiat linkul: ${url}`);
+  } catch {
+    say(`Linkul aplicației: ${url}`);
+  }
+}
+
 function Account() {
   const session = useSession();
   const sync = useSyncStatus();
@@ -32,7 +52,7 @@ function Account() {
         <h2 class="section-title">Cont</h2>
         <p>
           Folosești aplicația fără cont, așa că jurnalul e doar pe acest telefon. Cu un cont îl găsești pe orice telefon, iar
-          datele tale nu le vede nimeni altcineva. Ce ai notat până acum poți muta în cont după ce intri.
+          ce notezi nu apare la alți utilizatori. Ce ai notat până acum poți muta în cont după ce intri.
         </p>
         <button class="btn primary" type="button" onClick={() => void goToSignIn()}>Intră în cont sau creează unul</button>
       </section>
@@ -176,6 +196,8 @@ export function Settings() {
           Pe iPhone: Safari, butonul de partajare, apoi Adaugă pe ecranul principal. Pe Android: Chrome, meniul cu trei puncte, apoi Instalează aplicația.
           După instalare, aplicația merge și fără internet.
         </p>
+        <p>Trimite aplicația și altcuiva: își face contul lui, cu jurnalul lui, sau o folosește fără cont.</p>
+        <button class="btn ghost" type="button" onClick={() => void shareApp(setMsg)}>Trimite linkul aplicației</button>
       </section>
 
       <section class="settings-block">

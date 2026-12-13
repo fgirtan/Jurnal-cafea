@@ -3,3 +3,4 @@ dist
 public/ocr
 *.log
 .DS_Store
+tests/.out/

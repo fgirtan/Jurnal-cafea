@@ -8,19 +8,19 @@
   --sunken: #e3e8e1;
   --ink: #1c302b;
   --ink-2: #4f635c;
-  --ink-3: #7a8c85;
+  --ink-3: #61706a; /* 4,5:1 pe hârtie și pe carduri (WCAG AA) */
   --line: #d3dbd2;
   --cherry: #b3203a;
   --cherry-press: #921a2f;
   --cherry-soft: #f3dde0;
   --on-cherry: #fff;
-  --husk: #a87410;
+  --husk: #8a5e06; /* ocru închis: 4,5:1 și pe fundalul ocru deschis */
   --husk-soft: #f3e7cc;
   --washed: #2b6a86;
   --natural: #b3203a;
-  --honey: #a87410;
+  --honey: #8a5e06;
   --experimental: #6a4c98;
-  --sour: #a87410;
+  --sour: #8a5e06;
   --bitter: #6b3f2a;
   --focus: #2b6a86;
   --auto: #fbf1d8;
@@ -40,16 +40,16 @@
     --sunken: #10201c;
     --ink: #e4ece7;
     --ink-2: #a3b5ad;
-    --ink-3: #7f938b;
+    --ink-3: #8b9d96;
     --line: #2d433d;
-    --cherry: #e05a6e;
+    --cherry: #e56d80; /* 4,5:1 și pe bara de jos */
     --cherry-press: #c94a5e;
     --cherry-soft: #3a2228;
     --on-cherry: #1a0b0f;
     --husk: #e0b04f;
     --husk-soft: #33301f;
     --washed: #6fb3d0;
-    --natural: #e05a6e;
+    --natural: #e56d80;
     --honey: #e0b04f;
     --experimental: #b39ae0;
     --sour: #e0b04f;
@@ -145,6 +145,10 @@ main {
   font-weight: 760;
   font-stretch: 75%;
   letter-spacing: -0.01em;
+}
+
+.page-header-gap {
+  flex: 1;
 }
 
 .page-header.sub h1 {
@@ -764,6 +768,7 @@ main {
 
 .best .r-ratio {
   background: color-mix(in srgb, var(--husk) 16%, transparent);
+  color: var(--ink);
 }
 
 .best p {
@@ -1922,7 +1927,7 @@ textarea.auto {
 }
 
 .care-status.none {
-  color: var(--ink-3);
+  color: var(--ink-2); /* pe fundalul mai închis, gri-ul deschis nu se citea */
 }
 
 .care-status.soon {
@@ -2326,4 +2331,42 @@ textarea.auto {
   margin: 0;
   font-weight: 650;
   color: var(--washed);
+}
+
+/* Ciorna preparatului: ce ai completat a rămas după o închidere a aplicației. */
+.draft-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+  border-radius: var(--r-md);
+  background: var(--husk-soft);
+  font-size: 0.92rem;
+}
+
+.more-btn {
+  margin-top: 8px;
+}
+
+/* Echipament arhivat */
+.archived-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 0 0 16px;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+}
+
+.archived-note p {
+  margin: 0;
+}
+
+.gear-section.archive {
+  margin-top: 16px;
 }

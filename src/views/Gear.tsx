@@ -5,13 +5,19 @@ import { go } from '../router';
 import { BUILTIN_METHODS, METHOD_INFO, OPTIONAL_METHODS, methodInfo, sameBasket } from '../methods';
 import { CareSummary } from './Care';
 import type { Grinder, GrinderType, Method, MethodType } from '../types';
-import { fmtNum, formatTime, num, parseTime, uid } from '../util';
+import { deNum, fmtNum, formatTime, num, parseTime, uid } from '../util';
 
 export function Gear() {
-  const { grinders, methods, brews } = useData();
+  const { grinders: allGrinders, methods: allMethods, brews } = useData();
+  const [showArchive, setShowArchive] = useState(false);
   const uses = (pred: (b: { grinderId: string; methodId: string }) => boolean) => brews.filter(pred).length;
-  const missing = BUILTIN_METHODS.filter((t) => !methods.some((m) => m.type === t));
-  const extras = OPTIONAL_METHODS.filter((t) => !methods.some((m) => m.type === t));
+  // Ce ai arhivat stă deoparte: nu mai apare la preparate noi, dar istoricul îl arată în continuare.
+  const grinders = allGrinders.filter((g) => !g.archived);
+  const methods = allMethods.filter((m) => !m.archived);
+  const archived = [...allGrinders.filter((g) => g.archived), ...allMethods.filter((m) => m.archived)];
+  // Una arhivată contează ca existentă: o poți readuce din arhivă.
+  const missing = BUILTIN_METHODS.filter((t) => !allMethods.some((m) => m.type === t));
+  const extras = OPTIONAL_METHODS.filter((t) => !allMethods.some((m) => m.type === t));
 
   const addMissing = async () => {
     const now = Date.now();
@@ -43,7 +49,7 @@ export function Gear() {
                   <a class="gear-row" href={`#/grinder/${g.id}`}>
                     <span class={`gear-kind ${g.type}`}>{g.type === 'manual' ? 'Manuală' : 'Electrică'}</span>
                     <span class="gear-name">{g.name}</span>
-                    <span class="muted small">{n === 1 ? '1 preparat' : `${n} preparate`}</span>
+                    <span class="muted small">{n === 1 ? '1 preparat' : `${deNum(n)} preparate`}</span>
                   </a>
                 </li>
               );
@@ -90,7 +96,45 @@ export function Gear() {
         )}
       </section>
 
+      {archived.length > 0 && (
+        <section class="gear-section archive">
+          <button type="button" class="link-btn" aria-expanded={showArchive} onClick={() => setShowArchive(!showArchive)}>
+            {showArchive ? 'Ascunde arhiva' : `Arată arhiva (${archived.length})`}
+          </button>
+          {showArchive && (
+            <>
+              <p class="small muted">Nu mai apar când notezi un preparat. Preparatele și rețetele lor rămân în jurnal; le poți readuce oricând.</p>
+              <ul class="gear-list">
+                {archived.map((x) => {
+                  const isGrinder = 'step' in x;
+                  const n = uses((b) => (isGrinder ? b.grinderId : b.methodId) === x.id);
+                  return (
+                    <li key={x.id}>
+                      <a class="gear-row" href={`#/${isGrinder ? 'grinder' : 'method'}/${x.id}`}>
+                        <span class="gear-kind">{isGrinder ? 'Râșniță' : methodInfo((x as Method).type).label}</span>
+                        <span class="gear-name">{x.name}</span>
+                        <span class="muted small">{n === 1 ? '1 preparat' : `${deNum(n)} preparate`}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
       <CareSummary />
+    </div>
+  );
+}
+
+/** Banda de sus pe pagina unui echipament arhivat, cu „Readu în listă”. */
+function ArchivedNote({ since, what, onRestore }: { since: number; what: string; onRestore: () => void }) {
+  return (
+    <div class="archived-note" role="status">
+      <p>{what} e în arhivă din {new Date(since).toLocaleDateString('ro-RO')}. Preparatele vechi o arată în continuare, dar nu mai apare la cele noi.</p>
+      <button type="button" class="btn small primary" onClick={onRestore}>Readu în listă</button>
     </div>
   );
 }
@@ -107,10 +151,14 @@ export function GrinderForm({ id }: { id?: string }) {
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [error, setError] = useState('');
 
+  const latest = () => (existing ? getState().grinders.find((x) => x.id === existing.id) ?? existing : undefined);
+  const uses = existing ? getState().brews.filter((b) => b.grinderId === existing.id).length : 0;
+
   const save = async (e: Event) => {
     e.preventDefault();
     if (!name.trim()) return setError('Scrie numele râșniței.');
     const g: Grinder = {
+      ...latest(),
       id: existing?.id ?? uid(),
       name: name.trim(),
       type,
@@ -124,10 +172,17 @@ export function GrinderForm({ id }: { id?: string }) {
     go('/gear', true);
   };
 
+  const setArchived = async (on: boolean) => {
+    const g = latest();
+    if (!g) return;
+    await saveGrinder({ ...g, archived: on ? Date.now() : null });
+    go('/gear', true);
+  };
+
   const remove = async () => {
     if (!existing) return;
-    const n = getState().brews.filter((b) => b.grinderId === existing.id).length;
-    if (!confirm(n ? `Ștergi râșnița? Cele ${n} preparate rămân, dar fără râșniță.` : 'Ștergi râșnița?')) return;
+    const n = uses;
+    if (!confirm(n ? `Ștergi definitiv râșnița? Cele ${deNum(n)} preparate rămân, dar fără râșniță (în arhivă și-ar păstra numele).` : 'Ștergi râșnița?')) return;
     await deleteGrinder(existing.id);
     go('/gear', true);
   };
@@ -135,6 +190,7 @@ export function GrinderForm({ id }: { id?: string }) {
   return (
     <div class="page">
       <PageHeader title={existing ? 'Râșniță' : 'Râșniță nouă'} backTo="/gear" />
+      {existing?.archived && <ArchivedNote since={existing.archived} what="Râșnița" onRestore={() => void setArchived(false)} />}
       <form class="form" onSubmit={save}>
         <div class="grid">
           <Field label="Nume" wide>
@@ -173,7 +229,15 @@ export function GrinderForm({ id }: { id?: string }) {
         {error && <p class="error" role="alert">{error}</p>}
         <div class="form-actions">
           <button class="btn primary block" type="submit"><Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează râșnița'}</button>
-          {existing && <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> Șterge râșnița</button>}
+          {existing && !existing.archived && uses > 0 && (
+            <>
+              <button type="button" class="btn ghost block" onClick={() => void setArchived(true)}>Arhivează râșnița</button>
+              <p class="small muted">Nu o mai folosești? În arhivă nu mai apare la preparate noi, iar {uses === 1 ? 'preparatul vechi o arată' : `cele ${deNum(uses)} preparate vechi o arată`} în continuare.</p>
+            </>
+          )}
+          {existing && (existing.archived || uses === 0) && (
+            <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> {existing.archived ? 'Șterge definitiv' : 'Șterge râșnița'}</button>
+          )}
         </div>
       </form>
     </div>
@@ -243,14 +307,31 @@ export function MethodForm({ id, type: asked }: { id?: string; type?: string | n
     go('/gear', true);
   };
 
+  const uses = existing ? getState().brews.filter((b) => b.methodId === existing.id).length : 0;
+  const own = existing?.recipes?.length ?? 0;
+  const ownWord = own === 1 ? 'rețeta ta' : `cele ${deNum(own)} rețete ale tale`;
+  // La espressor contează și întreținerea notată (decalcifieri, backflush).
+  const cared = Boolean(existing?.care && Object.values(existing.care).some((t) => t?.last || t?.history?.length));
+  const hasHistory = uses > 0 || own > 0 || cared;
+  // „Cele 12 preparate, rețeta ta și istoricul întreținerii rămân în jurnal.”
+  const keepLine = (() => {
+    const parts = [uses > 0 && (uses === 1 ? 'preparatul vechi' : `cele ${deNum(uses)} preparate`), own > 0 && ownWord, cared && 'istoricul întreținerii'].filter(Boolean) as string[];
+    const t = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} și ${parts[parts.length - 1]}` : parts.join('');
+    const one = parts.length === 1 && uses <= 1 && own <= 1;
+    return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)} ${one ? 'rămâne' : 'rămân'} în jurnal.` : '';
+  })();
+
+  const setArchived = async (on: boolean) => {
+    const m = existing && getState().methods.find((x) => x.id === existing.id);
+    if (!m) return;
+    await saveMethod({ ...m, archived: on ? Date.now() : null });
+    go('/gear', true);
+  };
+
   const remove = async () => {
-    if (!existing) return;
-    const n = getState().brews.filter((b) => b.methodId === existing.id).length;
-    if (n > 0) {
-      alert(`Metoda are ${n} preparate în jurnal. Șterge-le întâi sau păstrează metoda.`);
-      return;
-    }
-    if (!confirm('Ștergi metoda?')) return;
+    if (!existing || uses > 0) return;
+    const lost = [own > 0 && ownWord, cared && 'istoricul întreținerii'].filter(Boolean).join(' și ');
+    if (!confirm(lost ? `Ștergi definitiv metoda, cu ${lost}?` : 'Ștergi metoda?')) return;
     await deleteMethod(existing.id);
     go('/gear', true);
   };
@@ -258,6 +339,7 @@ export function MethodForm({ id, type: asked }: { id?: string; type?: string | n
   return (
     <div class="page">
       <PageHeader title={existing ? 'Metodă' : 'Metodă nouă'} backTo="/gear" />
+      {existing?.archived && <ArchivedNote since={existing.archived} what="Metoda" onRestore={() => void setArchived(false)} />}
       <form class="form" onSubmit={save}>
         <div class="field wide">
           <span class="field-label">Tip</span>
@@ -313,13 +395,27 @@ export function MethodForm({ id, type: asked }: { id?: string; type?: string | n
             </div>
           </div>
         )}
-        {existing?.type === 'espresso' && type === 'espresso' && (
+        {existing?.type === 'espresso' && type === 'espresso' && !existing.archived && (
           <a class="btn ghost block" href={`#/care/${existing.id}`}>Întreținere: decalcifiere, mentenanță, backflush</a>
         )}
         {error && <p class="error" role="alert">{error}</p>}
         <div class="form-actions">
           <button class="btn primary block" type="submit"><Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează metoda'}</button>
-          {existing && <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> Șterge metoda</button>}
+          {existing && !existing.archived && hasHistory && (
+            <>
+              <button type="button" class="btn ghost block" onClick={() => void setArchived(true)}>Arhivează metoda</button>
+              <p class="small muted">
+                În arhivă nu mai apare la preparate noi{existing.type === 'espresso' ? ' și nu mai are alarme de întreținere' : ''}.
+                {' '}{keepLine}
+              </p>
+            </>
+          )}
+          {existing && uses === 0 && (existing.archived || !hasHistory) && (
+            <button type="button" class="btn danger block" onClick={remove}><Icon name="trash" size={18} /> {existing.archived ? 'Șterge definitiv' : 'Șterge metoda'}</button>
+          )}
+          {existing?.archived && uses > 0 && (
+            <p class="small muted">Are {uses === 1 ? 'un preparat' : `${deNum(uses)} preparate`} în jurnal, așa că rămâne în arhivă ca să le păstreze istoricul.</p>
+          )}
         </div>
       </form>
     </div>

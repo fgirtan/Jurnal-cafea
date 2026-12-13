@@ -1,11 +1,11 @@
 import { render } from 'preact';
-import { registerSW } from 'virtual:pwa-register';
 import '@fontsource-variable/bricolage-grotesque/wdth.css';
 import './style.css';
 import { App } from './app';
 import { bootstrap } from './session';
+import { startUpdates } from './update';
 
-registerSW({ immediate: true });
+startUpdates();
 
 // Apăsarea pe o alarmă cu aplicația deja deschisă: du-te la pagina alarmei.
 navigator.serviceWorker?.addEventListener('message', (e) => {

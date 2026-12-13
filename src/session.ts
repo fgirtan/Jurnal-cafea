@@ -5,6 +5,7 @@ import { AUTH_STORAGE_KEY, recoveryInUrl, supabase, urlAuthError } from './supab
 import { startSync, stopSync, syncNow } from './sync';
 import { go } from './router';
 import { disablePush } from './push';
+import { clearDraft } from './draft';
 
 export type Session =
   | { phase: 'loading' }
@@ -158,5 +159,6 @@ export const signOut = () =>
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     await deleteUserCache(userId).catch(() => {});
     localStorage.removeItem(`apiKey:${userId}`);
+    clearDraft(userId);
     showAuth();
   });

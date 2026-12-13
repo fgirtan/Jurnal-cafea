@@ -12,11 +12,16 @@ import { RecipeForm, RecipesPage } from './views/Recipes';
 import { CarePage } from './views/Care';
 import { Auth, NewPassword } from './views/Auth';
 import { useSession } from './session';
+import { useEffect } from 'preact/hooks';
+import { shrinkPhotosSoon } from './photos';
 
 export function App() {
   const session = useSession();
-  const { ready } = useData();
+  const { ready, coffees } = useData();
   const { path, query } = useRoute();
+  useEffect(() => {
+    if (ready) shrinkPhotosSoon();
+  }, [ready, coffees]);
   if (session.phase === 'error') {
     return (
       <main>

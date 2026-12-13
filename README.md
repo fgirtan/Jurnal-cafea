@@ -8,8 +8,9 @@ Aplicație web instalabilă (PWA) pentru un jurnal de cafea de specialitate: ce 
 
 - **Cafele.** Prăjitorie, nume, origine, regiune, producător, procesare, varietate, prăjire, data prăjirii, altitudine, note de gust, gramaj. Le adaugi de mână sau dintr-o poză a pungii: câmpurile se completează automat, iar tu le verifici înainte să salvezi.
 - **Râșnițe.** Manuale sau electrice, cu numele treptelor (clicuri, trepte) și pasul pentru butoanele +/−.
+- **Arhiva.** O râșniță sau o metodă pe care n-o mai folosești o arhivezi în loc s-o ștergi: nu mai apare la preparate noi (un espressor arhivat nu mai are nici alarme), dar preparatele, rețetele și întreținerea ei rămân în jurnal. O readuci oricând din Echipament.
 - **Metode de preparare.** Espresso, V60, AeroPress, French press și Moka sunt adăugate din start, fiecare cu valori de pornire. V60 Switch nu îl are oricine, așa că nu apare singur: îl adaugi din Echipament și primește rețetele lui (imersie, hibrid, cu gheață) și câmpuri proprii: când închizi și când deschizi supapa (de aici, cât a stat la imersie) și temperatura apei la imersie. Poți adăuga și alte metode.
-- **Preparate.** Cafea, metodă, râșniță, grad de râșnire, doză, apă, yield, timp de extracție (cu cronometru), temperatură, notă de la 1 la 5, gust (acru ↔ amar) și note. Raportul se calculează singur. La espresso notezi și sita din portafiltru (sitele tale, din lista espressorului), dacă ai folosit WDT și băutura cu lapte.
+- **Preparate.** Cafea, metodă, râșniță, grad de râșnire, doză, apă, yield, timp de extracție (cu cronometru), temperatură, notă de la 1 la 5, gust (acru ↔ amar) și note. Raportul se calculează singur. Ce ai completat (și cronometrul pornit) se păstrează ca ciornă câteva ore, chiar dacă telefonul închide aplicația între timp. La espresso notezi și sita din portafiltru (sitele tale, din lista espressorului), dacă ai folosit WDT și băutura cu lapte.
 - **Istoric pe cafea și metodă.** În fișa fiecărei cafele vezi preparatele grupate pe metodă și cea mai bună rețetă. La un preparat nou, aplicația pornește de la ultima rețetă cu aceeași cafea și metodă și îți arată și rețeta cea mai bună.
 - **Data viitoare.** La fiecare preparat bifezi ce schimbi data viitoare: mai fin sau mai grosier, doza, apa (sau yield-ul), temperatura, timpul, plus o notă. Echilibrul acru sau amar îți propune direcția râșnirii. La următorul preparat cu aceeași cafea și metodă, planul apare sus și îl aplici dintr-o apăsare; râșnirea se mută cu pasul râșniței, în direcția setată la râșniță (număr mai mare = mai grosier sau mai fin).
 - **Rețetele mele.** Când prepari după o rețetă și schimbi ceva, o poți păstra ca rețeta ta (cu râșnița și treapta ta) sau poți actualiza una de-a ta. Le găsești primele la Rețete și în lista din formular; le poți modifica, șterge sau porni ca „Variantă” dintr-o rețetă inclusă.
@@ -23,11 +24,13 @@ Sunt două moduri:
 
 ## Conturi și date
 
-Fiecare om își face un cont cu email și parolă și are jurnalul lui, pe care nu îl vede nimeni altcineva. Datele stau în [Supabase](https://supabase.com) (Postgres). Regulile Row Level Security din `supabase/schema.sql` lasă fiecare cont să citească și să modifice doar rândurile lui.
+Fiecare om își face un cont cu email și parolă (cel puțin 8 caractere) și are jurnalul lui, pe care nu îl vede niciun alt utilizator. Datele stau în [Supabase](https://supabase.com) (Postgres, în UE). Ca administrator al proiectului Supabase le poți vedea din panoul lui, așa că spune-le asta celor cărora le dai aplicația. Regulile Row Level Security din `supabase/schema.sql` lasă fiecare cont să citească și să modifice doar rândurile lui.
 
 Pe telefon, aplicația ține o copie a jurnalului în IndexedDB, deci merge și fără internet: modificările se trimit când revine conexiunea. La ieșirea din cont, copia de pe telefon se șterge.
 
-Aplicația se poate folosi și **fără cont**, cu jurnalul doar pe acel telefon. Dacă intri apoi într-un cont, ți se oferă să muți jurnalul în cont. Din Setări poți descărca oricând un backup JSON (cu poze cu tot).
+Aplicația se poate folosi și **fără cont**, cu jurnalul doar pe acel telefon. Dacă intri apoi într-un cont, ți se oferă să muți jurnalul în cont, cu rețetele tale cu tot. Din Setări poți descărca oricând un backup JSON (cu poze cu tot) și poți trimite linkul aplicației altcuiva.
+
+Pozele pungilor se păstrează la 600 px (WebP, ~40 KB), suficient pentru cât de mari apar în aplicație; cele salvate mai mari se micșorează singure o dată.
 
 ### Configurarea Supabase
 
@@ -64,6 +67,17 @@ npm install
 npm run dev
 ```
 
-`npm run build` copiază fișierele OCR în `public/ocr`, verifică tipurile și construiește în `dist/`. Fiecare push pe `main` publică automat pe GitHub Pages prin `.github/workflows/deploy.yml`.
+`npm run build` copiază fișierele OCR în `public/ocr`, verifică tipurile și construiește în `dist/`. Fiecare push pe `main` rulează testele și, dacă trec, publică pe GitHub Pages prin `.github/workflows/deploy.yml`.
+
+Când apare o versiune nouă, telefonul o descarcă în fundal și o pornește doar când nu ești într-un formular (`src/update.ts`), ca să nu pierzi ce completezi.
+
+### Teste
+
+```bash
+npm test                  # toate
+npm test -- switch valve  # doar cele care conțin „switch” sau „valve” în nume
+```
+
+Testele din `tests/` rulează în Chromium cu Playwright, pe aplicația construită pentru un Supabase de probă (`tests/fake-supabase.mjs`, cu autentificare, tabele și reguli pe cont). Acoperă conturile și sincronizarea (inclusiv fără internet), rețetele, V60 Switch, „Data viitoare”, ciorna și actualizarea, pozele, arhiva, jurnalul pe pagini și accesibilitatea (axe, în modul luminos și întunecat). Testul alarmelor rulează funcția `remind` în Deno (`deno` în PATH sau `DENO_BIN`) cu un serviciu de push de probă.
 
 Construit cu Preact, Vite, `vite-plugin-pwa`, `idb`, Supabase (`auth-js`, `postgrest-js`), Tesseract.js și SDK-ul Anthropic.

@@ -29,6 +29,7 @@ export interface Grinder {
   step: number; // pasul butoanelor +/-
   higherIsFiner?: boolean; // la unele râșnițe numărul mai mare înseamnă mai fin (implicit: mai grosier)
   notes: string;
+  archived?: number | null; // în arhivă din (ms): nu mai apare la preparate noi, istoricul rămâne
   createdAt: number;
 }
 
@@ -63,6 +64,7 @@ export interface Method {
   care?: Care; // doar la espresso: întreținerea espressorului
   baskets?: string[]; // doar la espresso: sitele tale pentru portafiltru, scrise de tine
   recipes?: Recipe[]; // rețetele tale pentru tipul ăsta de metodă
+  archived?: number | null; // în arhivă din (ms): nu mai apare la preparate noi, istoricul și rețetele rămân
   createdAt: number;
 }
 

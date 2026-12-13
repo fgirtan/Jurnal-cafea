@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { useData } from '../db';
 import { Empty, Icon, PageHeader, ProcessTag } from '../components';
-import { daysSince } from '../util';
+import { daysSince, deNum } from '../util';
 import type { Coffee } from '../types';
 
 export function Coffees() {
@@ -29,8 +29,8 @@ export function Coffees() {
               <ProcessTag process={c.process} />
             </span>
             <span class="coffee-stats">
-              {n === 0 ? 'Încă nepreparată' : n === 1 ? '1 preparat' : `${n} preparate`}
-              {days != null && days >= 0 && !c.finished && `, prăjită acum ${days === 1 ? 'o zi' : `${days} zile`}`}
+              {n === 0 ? 'Încă nepreparată' : n === 1 ? '1 preparat' : `${deNum(n)} preparate`}
+              {days != null && days >= 0 && !c.finished && `, prăjită acum ${days === 1 ? 'o zi' : `${deNum(days)} zile`}`}
             </span>
           </div>
         </a>

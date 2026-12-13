@@ -13,7 +13,7 @@ export function authError(err: unknown): string {
   if (e?.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(msg)) return 'Nu e conexiune la internet. Încearcă din nou.';
   if (code === 'invalid_credentials' || /invalid login/i.test(msg)) return 'Email sau parolă greșită.';
   if (code === 'user_already_exists' || code === 'email_exists' || /already registered/i.test(msg)) return 'Există deja un cont cu acest email. Intră în cont.';
-  if (code === 'weak_password' || /password should/i.test(msg)) return 'Parola e prea slabă. Folosește cel puțin 6 caractere.';
+  if (code === 'weak_password' || /password should/i.test(msg)) return 'Parola e prea scurtă. Folosește cel puțin 8 caractere.';
   if (code === 'same_password') return 'Parola nouă trebuie să fie diferită de cea veche.';
   if (code === 'email_not_confirmed') return 'Confirmă întâi adresa, din emailul primit, apoi intră în cont.';
   if (code === 'email_address_invalid' || code === 'validation_failed') return 'Adresa de email nu pare validă.';
@@ -23,9 +23,12 @@ export function authError(err: unknown): string {
   return msg || 'Ceva n-a mers. Încearcă din nou.';
 }
 
-function PasswordInput({ value, onInput, autocomplete }: { value: string; onInput: (v: string) => void; autocomplete: string }) {
+// Parolele noi au cel puțin 8 caractere; la intrare acceptăm și parolele mai vechi, mai scurte.
+const NEW_PASSWORD_MIN = 8;
+
+function PasswordInput({ value, onInput, autocomplete, minLength }: { value: string; onInput: (v: string) => void; autocomplete: string; minLength?: number }) {
   const [show, setShow] = useState(false);
-  const props = { autocapitalize: 'none', spellcheck: false, required: true, minLength: 6 } as const;
+  const props = { autocapitalize: 'none', spellcheck: false, required: true, minLength } as const;
   return (
     <div class="password">
       {show ? (
@@ -101,7 +104,7 @@ export function Auth({ notice }: { notice: string }) {
       <p class="auth-lede">
         {mode === 'forgot'
           ? 'Scrie adresa contului și primești un link pentru o parolă nouă.'
-          : 'Fiecare cont are jurnalul lui: cafelele, râșnițele și preparatele tale nu le vede nimeni altcineva. Le găsești pe orice telefon intri.'}
+          : 'Fiecare cont are jurnalul lui: cafelele, râșnițele și preparatele tale nu apar la alți utilizatori. Le găsești pe orice telefon intri.'}
       </p>
 
       {mode !== 'forgot' && (
@@ -115,7 +118,7 @@ export function Auth({ notice }: { notice: string }) {
         </div>
       )}
 
-      <form class="form auth-form" onSubmit={submit}>
+      <form class="form auth-form" data-busy onSubmit={submit}>
         <Field label="Email">
           <input
             type="email"
@@ -129,8 +132,8 @@ export function Auth({ notice }: { notice: string }) {
           />
         </Field>
         {mode !== 'forgot' && (
-          <Field label="Parolă" hint={mode === 'signup' ? 'cel puțin 6 caractere' : undefined}>
-            <PasswordInput value={password} onInput={setPassword} autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+          <Field label="Parolă" hint={mode === 'signup' ? `cel puțin ${NEW_PASSWORD_MIN} caractere` : undefined}>
+            <PasswordInput value={password} onInput={setPassword} autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? NEW_PASSWORD_MIN : undefined} />
           </Field>
         )}
         {error && <p class="error" role="alert">{error}</p>}
@@ -175,9 +178,9 @@ export function NewPassword() {
     <main class="auth">
       <Brand />
       <p class="auth-lede">Alege o parolă nouă pentru cont.</p>
-      <form class="form auth-form" onSubmit={submit}>
-        <Field label="Parolă nouă" hint="cel puțin 6 caractere">
-          <PasswordInput value={password} onInput={setPassword} autocomplete="new-password" />
+      <form class="form auth-form" data-busy onSubmit={submit}>
+        <Field label="Parolă nouă" hint={`cel puțin ${NEW_PASSWORD_MIN} caractere`}>
+          <PasswordInput value={password} onInput={setPassword} autocomplete="new-password" minLength={NEW_PASSWORD_MIN} />
         </Field>
         {error && <p class="error" role="alert">{error}</p>}
         <button class="btn primary block" type="submit" disabled={busy}>{busy ? 'Un moment…' : 'Salvează parola'}</button>

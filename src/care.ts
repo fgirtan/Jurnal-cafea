@@ -150,7 +150,8 @@ export function setLast(m: Method, kind: CareKind, day: string | null): Method {
   return withTask(m, kind, { ...t, last: day || null, history: t.history.filter((d) => d !== day) });
 }
 
-export const espressoMachines = (methods: Method[]) => methods.filter((m) => m.type === 'espresso');
+/** Espressoarele din listă (cele arhivate nu mai au întreținere și nici alarme). */
+export const espressoMachines = (methods: Method[]) => methods.filter((m) => m.type === 'espresso' && !m.archived);
 
 export interface DueItem {
   method: Method;

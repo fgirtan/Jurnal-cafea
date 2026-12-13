@@ -2,7 +2,7 @@ import { useRef, useState } from 'preact/hooks';
 import { getState, saveCoffee, useData } from '../db';
 import { Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
-import { resizeImage } from '../image';
+import { resizeImage, storedPhoto } from '../image';
 import { getApiKey } from '../extract/settings';
 import { parseLabelText } from '../extract/parse';
 import type { Coffee, CoffeeFields } from '../types';
@@ -106,7 +106,7 @@ export function CoffeeForm({ id }: { id?: string }) {
     if (!file) return;
     setStatus({ kind: 'working', text: 'Pregătesc poza' });
     try {
-      const [forReading, forStorage] = await Promise.all([resizeImage(file, 1568, 0.88), resizeImage(file, 900, 0.8)]);
+      const [forReading, forStorage] = await Promise.all([resizeImage(file, 1568, 0.88), storedPhoto(file)]);
       if (!photo) setPhoto(forStorage);
       lastPhoto.current = forReading;
       if (getApiKey()) await runClaude(forReading);

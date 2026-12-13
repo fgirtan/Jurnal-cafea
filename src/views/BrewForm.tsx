@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
 import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
 import { FLAVORS, methodInfo, MILK_DRINKS, MILK_TYPES, TASTE, clock, dialInHint, sameBasket, valveLabel } from '../methods';
 import type { Brew, Method, MethodType, NextTime, Recipe as OwnRecipe, Valve } from '../types';
-import { coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
+import { clock as timeOfDay, coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
+import { clearDraft, loadDraft, saveDraft } from '../draft';
 import { bestBrew } from './CoffeeDetail';
 import { RecipeCard, RecipeSheet } from './Recipes';
 import { allRecipesFor, findRecipe, grindText, isOwnRecipe, ownerOf, recipeType, type BrewRecipe } from '../recipes';
@@ -55,7 +56,7 @@ function valveFrom(v: Values): Valve | null {
 
 /** Valorile rețetei peste cele propuse. La cele incluse râșnița și gradul rămân ale tale; la ale tale vin din rețetă. */
 function withRecipe(v: Values, r: BrewRecipe): Values {
-  const ownGrinder = r.grinderId && getState().grinders.some((g) => g.id === r.grinderId);
+  const ownGrinder = r.grinderId && getState().grinders.some((g) => g.id === r.grinderId && !g.archived);
   return {
     ...v,
     ...(ownGrinder ? { grinderId: r.grinderId!, grind: r.grindSetting ?? v.grind } : {}),
@@ -96,13 +97,20 @@ function recipeChanges(v: Values, r: BrewRecipe, type: MethodType, water: boolea
 /** Pornește de la ultima rețetă cu aceeași cafea și metodă, apoi de la ultima cu metoda, apoi de la valorile metodei. */
 function suggestedValues(coffeeId: string, method: Method | undefined): Values {
   const { brews, grinders } = getState();
+  // O râșniță arhivată nu se mai propune: treapta ei nu spune nimic despre alta.
+  const usable = (id: string | undefined) => (id && grinders.some((g) => g.id === id && !g.archived) ? id : undefined);
+  const lastGrind = (grinderId: string) => brews.find((b) => b.methodId === method?.id && b.grinderId === grinderId)?.grind ?? '';
   const combo = brews.find((b) => b.coffeeId === coffeeId && b.methodId === method?.id);
-  if (combo) return valuesFrom(combo);
   const sameMethod = brews.find((b) => b.methodId === method?.id);
+  const grinderId = usable(sameMethod?.grinderId) ?? usable(brews[0]?.grinderId) ?? grinders.find((g) => !g.archived)?.id ?? '';
+  if (combo) {
+    const v = valuesFrom(combo);
+    return usable(v.grinderId) || !v.grinderId ? v : { ...v, grinderId, grind: grinderId ? lastGrind(grinderId) : '' };
+  }
   const d = method?.defaults ?? {};
   return {
-    grinderId: sameMethod?.grinderId ?? brews[0]?.grinderId ?? grinders[0]?.id ?? '',
-    grind: sameMethod?.grind ?? '',
+    grinderId,
+    grind: grinderId ? lastGrind(grinderId) : '',
     dose: s(d.dose),
     water: s(d.water),
     yield: s(d.yield),
@@ -120,11 +128,48 @@ function suggestedValues(coffeeId: string, method: Method | undefined): Values {
   };
 }
 
-export function BrewForm({ id, query }: { id?: string; query: URLSearchParams }) {
+type PlanState = { key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] };
+
+/** Ce păstrează ciorna (src/draft.ts). */
+interface DraftData {
+  coffeeId: string;
+  methodId: string;
+  v: Values;
+  recipeId: string | null;
+  rating: number;
+  taste: number | null;
+  notes: string;
+  date: string | null; // doar dacă ai schimbat-o de mână
+  flavors: string[];
+  next: NextTime;
+  plan: PlanState | null;
+  timerStart: number | null;
+}
+
+export function BrewForm(props: { id?: string; query: URLSearchParams }) {
+  // „Începe din nou” aruncă ciorna și pornește formularul de la zero.
+  const [round, setRound] = useState(0);
+  return (
+    <BrewFormInner
+      key={round}
+      {...props}
+      restart={() => {
+        clearDraft();
+        setRound((n) => n + 1);
+      }}
+    />
+  );
+}
+
+function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchParams; restart: () => void }) {
   const { coffees, methods, grinders, brews } = useData();
   const existing = id ? brews.find((b) => b.id === id) : undefined;
+  const route = id ?? 'new';
+  const [draft] = useState(() => loadDraft<DraftData>(route, query.toString()));
+  const d = draft?.data;
 
   const [coffeeId, setCoffeeId] = useState(() => {
+    if (d) return d.coffeeId;
     if (existing) return existing.coffeeId;
     const q = query.get('coffee');
     if (q) return q;
@@ -132,10 +177,16 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
     return last?.coffeeId ?? coffees.find((c) => !c.finished)?.id ?? '';
   });
   const [methodId, setMethodId] = useState(() => {
+    if (d) return d.methodId;
     if (existing) return existing.methodId;
     const q = query.get('method');
     if (q) return q;
-    return brews.find((b) => b.coffeeId === coffeeId)?.methodId ?? brews[0]?.methodId ?? methods[0]?.id ?? '';
+    // Metodele arhivate nu se mai propun la un preparat nou.
+    const active = (mid: string) => methods.some((m) => m.id === mid && !m.archived);
+    return brews.find((b) => b.coffeeId === coffeeId && active(b.methodId))?.methodId
+      ?? brews.find((b) => active(b.methodId))?.methodId
+      ?? methods.find((m) => !m.archived)?.id
+      ?? '';
   });
   const method = methods.find((m) => m.id === methodId);
   const type = method?.type ?? 'other';
@@ -144,28 +195,53 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const fromBrew = query.get('from') ? brews.find((b) => b.id === query.get('from')) : undefined;
   const queryRecipe = findRecipe(query.get('recipe'));
   const [v, setV] = useState<Values>(() => {
+    if (d) return d.v;
     if (existing) return valuesFrom(existing);
     const base = fromBrew ? valuesFrom(fromBrew) : suggestedValues(coffeeId, methods.find((m) => m.id === methodId));
     return queryRecipe ? withRecipe(base, queryRecipe) : base;
   });
-  const [recipeId, setRecipeId] = useState<string | null>(() => existing?.recipe ?? queryRecipe?.id ?? fromBrew?.recipe ?? null);
+  const [recipeId, setRecipeId] = useState<string | null>(() => (d ? d.recipeId : existing?.recipe ?? queryRecipe?.id ?? fromBrew?.recipe ?? null));
   const recipe = findRecipe(recipeId);
   const [showRecipes, setShowRecipes] = useState(false);
-  const [rating, setRating] = useState(existing?.rating ?? 0);
-  const [taste, setTaste] = useState<number | null>(existing?.taste ?? null);
-  const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [date, setDate] = useState(toLocalInput(existing?.date ?? Date.now()));
-  const dateTouched = useRef(false);
-  const touched = useRef(Boolean(existing || query.get('from') || query.get('recipe')));
+  const [rating, setRating] = useState(d ? d.rating : existing?.rating ?? 0);
+  const [taste, setTaste] = useState<number | null>(d ? d.taste : existing?.taste ?? null);
+  const [notes, setNotes] = useState(d ? d.notes : existing?.notes ?? '');
+  const [date, setDate] = useState(d?.date ?? toLocalInput(existing?.date ?? Date.now()));
+  const dateTouched = useRef(d?.date != null);
+  const touched = useRef(Boolean(d || existing || query.get('from') || query.get('recipe')));
   const [error, setError] = useState('');
 
-  const [flavors, setFlavors] = useState<string[]>(existing?.flavors ?? []);
+  const [flavors, setFlavors] = useState<string[]>(d ? d.flavors : existing?.flavors ?? []);
   const [customFlavor, setCustomFlavor] = useState('');
 
   // Ce schimbi data viitoare (se salvează pe preparat) și planul de data trecută (din ultimul preparat).
-  const [next, setNext] = useState<NextTime>(existing?.next ?? {});
+  const [next, setNext] = useState<NextTime>(d ? d.next : existing?.next ?? {});
   const pickNext = (k: 'grind' | 'dose' | 'out' | 'temp' | 'time' | 'steep') => (x: number) => setNext((n) => ({ ...n, [k]: n[k] === x ? undefined : x }));
-  const [plan, setPlan] = useState<{ key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] } | null>(null);
+  const [plan, setPlan] = useState<PlanState | null>(d?.plan ?? null);
+
+  // Cronometrul pornit rămâne pornit și dacă aplicația a fost închisă între timp (cel mult 30 de minute).
+  const [timerStart, setTimerStart] = useState<number | null>(() => (d?.timerStart && Date.now() - d.timerStart < 30 * 60_000 ? d.timerStart : null));
+
+  // Ciorna se scrie după prima atingere în formular și se șterge când salvezi.
+  const dirty = useRef(Boolean(draft));
+  const draftStarted = useRef(draft?.startedAt ?? Date.now());
+  // Imediat după randare (nu după desenare), ca să nu se piardă nimic dacă pleci repede.
+  useLayoutEffect(() => {
+    if (!dirty.current) return;
+    saveDraft<DraftData>({
+      route,
+      query: query.toString(),
+      startedAt: draftStarted.current,
+      savedAt: Date.now(),
+      data: { coffeeId, methodId, v, recipeId, rating, taste, notes, date: dateTouched.current ? date : null, flavors, next, plan, timerStart },
+    });
+  }, [coffeeId, methodId, v, recipeId, rating, taste, notes, date, flavors, next, plan, timerStart]);
+  const markDirty = () => {
+    if (!dirty.current) {
+      dirty.current = true;
+      draftStarted.current = Date.now();
+    }
+  };
 
   // „Rețeta mea”: schimbările față de rețetă se pot păstra ca rețetă a ta.
   const [keepRecipe, setKeepRecipe] = useState(false);
@@ -325,6 +401,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
       createdAt: existing?.createdAt ?? Date.now(),
     };
     await saveBrew(brew);
+    clearDraft();
     // O sită nouă scrisă aici intră în lista espressorului, ca s-o alegi data viitoare dintr-o apăsare.
     const fresh = getState().methods.find((m) => m.id === methodId);
     if (fresh && brew.basket && !(fresh.baskets ?? []).some((x) => sameBasket(x, brew.basket!))) {
@@ -343,6 +420,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const remove = async () => {
     if (!existing || !confirm('Ștergi acest preparat?')) return;
     await deleteBrew(existing.id);
+    clearDraft();
     back('/');
   };
 
@@ -357,7 +435,13 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   return (
     <div class="page">
       <PageHeader title={existing ? 'Preparat' : 'Preparat nou'} backTo="/" />
-      <form class="form brew-form" onSubmit={save}>
+      {draft && (
+        <div class="draft-note" role="status">
+          <span>Am păstrat ce ai completat la {timeOfDay(draft.startedAt)}.</span>
+          <button type="button" class="link-btn" onClick={restart}>Începe din nou</button>
+        </div>
+      )}
+      <form class="form brew-form" onSubmit={save} onInputCapture={markDirty} onClickCapture={markDirty} onChangeCapture={markDirty}>
         <Field label="Cafea" wide>
           <select value={coffeeId} onChange={(e) => setCoffeeId((e.target as HTMLSelectElement).value)}>
             {!coffeeId && <option value="">Alege cafeaua</option>}
@@ -370,11 +454,11 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
         <div class="field wide">
           <span class="field-label">Metodă</span>
           <div class="chips wrap" role="group" aria-label="Metodă">
-            {methods.map((m) => (
-              <Chip key={m.id} active={m.id === methodId} onClick={() => setMethodId(m.id)}>{m.name}</Chip>
+            {methods.filter((m) => !m.archived || m.id === methodId).map((m) => (
+              <Chip key={m.id} active={m.id === methodId} onClick={() => setMethodId(m.id)}>{m.name}{m.archived ? ' (arhivată)' : ''}</Chip>
             ))}
           </div>
-          {methods.length === 0 && <p class="small muted">Nu ai nicio metodă. <a href="#/gear">Adaugă una în Echipament.</a></p>}
+          {!methods.some((m) => !m.archived) && <p class="small muted">Nu ai nicio metodă. <a href="#/gear">Adaugă una în Echipament.</a></p>}
           {allRecipesFor(type, methods).length > 0 && (
             <button type="button" class="btn ghost small recipes-btn" onClick={() => setShowRecipes(true)}>
               <Icon name="journal" size={16} /> {recipe ? 'Altă rețetă' : `Rețete ${info.label} (${allRecipesFor(type, methods).length})`}
@@ -446,8 +530,8 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
           <Field label="Râșniță" wide>
             <select value={v.grinderId} onChange={(e) => upd('grinderId')((e.target as HTMLSelectElement).value)}>
               <option value="">Fără râșniță / cafea măcinată</option>
-              {grinders.map((g) => (
-                <option key={g.id} value={g.id}>{g.name} ({g.type === 'manual' ? 'manuală' : 'electrică'})</option>
+              {grinders.filter((g) => !g.archived || g.id === v.grinderId).map((g) => (
+                <option key={g.id} value={g.id}>{g.name} ({g.archived ? 'arhivată' : g.type === 'manual' ? 'manuală' : 'electrică'})</option>
               ))}
             </select>
           </Field>
@@ -469,7 +553,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
             <Stepper label="temperatura" value={v.temp} onInput={upd('temp')} step={1} unit="°C" />
           </Field>
           <Field label={info.timeLabel} wide>
-            <Timer value={v.time} onChange={upd('time')} />
+            <Timer value={v.time} onChange={upd('time')} startedAt={timerStart} onStart={setTimerStart} />
           </Field>
         </div>
 
@@ -719,26 +803,30 @@ function NextRow({ label, value, options, suggested, onPick }: {
 }
 
 /** Cronometru pentru extracție: pornești când începe curgerea, oprești și timpul se scrie singur. */
-function Timer({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [running, setRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const start = useRef(0);
+function Timer({ value, onChange, startedAt, onStart }: {
+  value: string;
+  onChange: (v: string) => void;
+  startedAt: number | null;
+  onStart: (t: number | null) => void;
+}) {
+  const running = startedAt != null;
+  const [elapsed, setElapsed] = useState(() => (startedAt ? (Date.now() - startedAt) / 1000 : 0));
 
   useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => setElapsed((Date.now() - start.current) / 1000), 100);
+    if (startedAt == null) return;
+    const tick = () => setElapsed((Date.now() - startedAt) / 1000);
+    tick();
+    const t = setInterval(tick, 100);
     return () => clearInterval(t);
-  }, [running]);
+  }, [startedAt]);
 
   const toggle = () => {
-    if (running) {
-      setRunning(false);
-      const sec = Math.round((Date.now() - start.current) / 1000);
-      onChange(String(sec));
+    if (startedAt != null) {
+      onChange(String(Math.round((Date.now() - startedAt) / 1000)));
+      onStart(null);
     } else {
-      start.current = Date.now();
       setElapsed(0);
-      setRunning(true);
+      onStart(Date.now());
     }
   };
 

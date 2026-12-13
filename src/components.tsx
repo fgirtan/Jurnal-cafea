@@ -39,7 +39,8 @@ export function PageHeader({ title, backTo, action }: { title: string; backTo?: 
           <Icon name="back" />
         </button>
       )}
-      <h1>{title}</h1>
+      {/* Fără titlu (pagina cafelei își are titlul mai jos): fără un h1 gol pentru cititoarele de ecran. */}
+      {title ? <h1>{title}</h1> : <span class="page-header-gap" />}
       {action && <div class="header-action">{action}</div>}
     </header>
   );

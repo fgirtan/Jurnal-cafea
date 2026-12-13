@@ -333,18 +333,28 @@ export async function moveLocalJournalIntoAccount() {
   const [coffees, grinders, methods, brews] = await Promise.all([src.getAll('coffees'), src.getAll('grinders'), src.getAll('methods'), src.getAll('brews')]);
   src.close();
 
-  // Metodele standard există deja în cont: refolosește-le în loc să apară de două ori.
+  // Metodele standard există deja în cont: refolosește-le în loc să apară de două ori,
+  // dar cu rețetele tale de pe telefon adăugate la cele din cont.
   const methodMap = new Map<string, string>();
   const newMethods: Method[] = [];
+  const merged = new Map<string, Method>();
   for (const m of methods) {
     const same = state.methods.find((x) => x.type === m.type && x.name.trim().toLowerCase() === m.name.trim().toLowerCase());
-    if (same) methodMap.set(m.id, same.id);
-    else newMethods.push(m);
+    if (!same) {
+      newMethods.push(m);
+      continue;
+    }
+    methodMap.set(m.id, same.id);
+    if (m.recipes?.length) {
+      const target = merged.get(same.id) ?? same;
+      const have = new Set((target.recipes ?? []).map((r) => r.id));
+      merged.set(same.id, { ...target, recipes: [...(target.recipes ?? []), ...m.recipes.filter((r) => !have.has(r.id))] });
+    }
   }
   await write([
     { store: 'coffees', put: coffees },
     { store: 'grinders', put: grinders },
-    { store: 'methods', put: newMethods },
+    { store: 'methods', put: [...newMethods, ...merged.values()] },
     { store: 'brews', put: brews.map((b) => ({ ...b, methodId: methodMap.get(b.methodId) ?? b.methodId })) },
   ]);
   await deleteDB(LOCAL_DB);

@@ -210,7 +210,7 @@ interface Task {
 interface MethodRow {
   user_id: string;
   id: string;
-  data: { type?: string; name?: string; care?: Record<string, Task> };
+  data: { type?: string; name?: string; care?: Record<string, Task>; archived?: number | null };
 }
 
 interface SentRow {
@@ -265,7 +265,8 @@ async function run(now = Date.now()) {
   let keys: Keys | null = null;
 
   for (const m of methods) {
-    if (m.data?.type !== 'espresso' || !m.data.care) continue;
+    // Un espressor arhivat nu mai sună.
+    if (m.data?.type !== 'espresso' || !m.data.care || m.data.archived) continue;
     for (const kind of Object.keys(KINDS)) {
       const t = m.data.care[kind];
       if (!t?.alarm || !t.dueAt || !t.last) continue;

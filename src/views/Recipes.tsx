@@ -6,7 +6,7 @@ import { go } from '../router';
 import { METHOD_INFO, OPTIONAL_METHODS, methodInfo } from '../methods';
 import { findRecipe, grindText, isOwnRecipe, ownRecipes, ownerOf, recipeFacts, recipeType, recipesFor, type BrewRecipe } from '../recipes';
 import type { MethodType, Recipe, Valve } from '../types';
-import { fmtNum, num, parseTime, uid } from '../util';
+import { deNum, fmtNum, num, parseTime, uid } from '../util';
 
 const INTRO = 'Puncte de plecare. Râșnițele diferă, așa că gradul de râșnire îl alegi tu după descriere, apoi îl reglezi după gust.';
 
@@ -151,7 +151,7 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
     (existing && ownerOf(existing.id, methods)?.type) ||
     (from && recipeType(from.id, methods)) ||
     ((Object.keys(METHOD_INFO) as string[]).includes(asked) ? (asked as MethodType) : 'v60');
-  const holder = existing ? ownerOf(existing.id, methods) : methods.find((m) => m.type === type);
+  const holder = existing ? ownerOf(existing.id, methods) : methods.find((m) => m.type === type && !m.archived) ?? methods.find((m) => m.type === type);
   const info = methodInfo(type);
   const src = existing ?? from;
   const lastGrinder = brews.find((b) => methods.some((m) => m.id === b.methodId && m.type === type))?.grinderId ?? '';
@@ -237,7 +237,7 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
   const remove = async () => {
     if (!existing) return;
     const n = getState().brews.filter((b) => b.recipe === existing.id).length;
-    if (!confirm(n ? `Ștergi rețeta? Cele ${n} preparate făcute după ea rămân în jurnal.` : 'Ștergi rețeta?')) return;
+    if (!confirm(n ? `Ștergi rețeta? Cele ${deNum(n)} preparate făcute după ea rămân în jurnal.` : 'Ștergi rețeta?')) return;
     const h = getState().methods.find((m) => m.id === holder.id) ?? holder;
     await saveMethod({ ...h, recipes: (h.recipes ?? []).filter((x) => x.id !== existing.id) });
     go(backTo, true);
@@ -263,7 +263,7 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
           <Field label="Râșniță" hint="opțional" wide>
             <select value={grinderId} onChange={(e) => setGrinderId((e.target as HTMLSelectElement).value)}>
               <option value="">Fără râșniță anume</option>
-              {grinders.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              {grinders.filter((g) => !g.archived || g.id === grinderId).map((g) => <option key={g.id} value={g.id}>{g.name}{g.archived ? ' (arhivată)' : ''}</option>)}
             </select>
           </Field>
           <Field label="Grad de râșnire" hint={grinder?.scale || 'sau o descriere'} wide>

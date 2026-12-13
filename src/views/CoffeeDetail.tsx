@@ -1,7 +1,7 @@
 import { deleteCoffee, saveCoffee, useData } from '../db';
 import { Cherries, Empty, Icon, PageHeader, ProcessTag, Recipe } from '../components';
 import { go } from '../router';
-import { daysSince, formatIsoDate, shortDate } from '../util';
+import { daysSince, deNum, formatIsoDate, shortDate } from '../util';
 import { milkLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
 import type { Brew } from '../types';
 
@@ -39,7 +39,7 @@ export function CoffeeDetail({ id }: { id: string }) {
     ['Producător', coffee.producer],
     ['Varietate', coffee.varietal],
     ['Prăjire', coffee.roastLevel],
-    ['Prăjită', coffee.roastDate ? `${formatIsoDate(coffee.roastDate)}${days != null && days >= 0 ? `, acum ${days === 1 ? 'o zi' : `${days} zile`}` : ''}` : ''],
+    ['Prăjită', coffee.roastDate ? `${formatIsoDate(coffee.roastDate)}${days != null && days >= 0 ? `, acum ${days === 1 ? 'o zi' : `${deNum(days)} zile`}` : ''}` : ''],
     ['Altitudine', coffee.altitude],
     ['Gramaj', coffee.weight ? `${coffee.weight} g` : ''],
   ];
@@ -47,7 +47,7 @@ export function CoffeeDetail({ id }: { id: string }) {
   const toggleFinished = () => saveCoffee({ ...coffee, finished: !coffee.finished });
   const remove = async () => {
     const n = mine.length;
-    const msg = n ? `Ștergi cafeaua și cele ${n} preparate ale ei? Nu se poate anula.` : 'Ștergi cafeaua? Nu se poate anula.';
+    const msg = n ? `Ștergi cafeaua și cele ${deNum(n)} preparate ale ei? Nu se poate anula.` : 'Ștergi cafeaua? Nu se poate anula.';
     if (!confirm(msg)) return;
     await deleteCoffee(coffee.id);
     go('/coffees', true);
@@ -120,7 +120,7 @@ export function CoffeeDetail({ id }: { id: string }) {
           <section key={method.id} class="method-history">
             <header>
               <h3>{method.name}</h3>
-              <span class="muted small">{items.length === 1 ? '1 preparat' : `${items.length} preparate`}</span>
+              <span class="muted small">{items.length === 1 ? '1 preparat' : `${deNum(items.length)} preparate`}</span>
             </header>
             {best && (
               <div class="best">

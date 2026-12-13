@@ -86,3 +86,9 @@ export function coffeeTitle(c: { brand: string; name: string; origin: string } |
   if (!c) return 'Cafea ștearsă';
   return [c.brand, c.name || c.origin].filter(Boolean).join(' ') || 'Cafea fără nume';
 }
+
+/** „20 de preparate”, „3 preparate”: de la 20 în sus (și la sute întregi) româna cere „de”. */
+export function deNum(n: number): string {
+  const r = n % 100;
+  return r >= 20 || (r === 0 && n > 0) ? `${n} de` : String(n);
+}

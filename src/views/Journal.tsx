@@ -1,39 +1,55 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { useData } from '../db';
 import { Cherries, Chip, Empty, PageHeader, Recipe } from '../components';
-import { clock, coffeeTitle, dayKey, dayLabel } from '../util';
+import { clock, coffeeTitle, dayKey, dayLabel, deNum } from '../util';
 import { milkLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
 import { findRecipe } from '../recipes';
 import type { Brew } from '../types';
 import { MoveLocalBanner } from './MoveLocal';
 import { CareBanner } from './Care';
 
+// Jurnalul arată întâi cele mai noi preparate; restul, la cerere, ca pagina să rămână rapidă după luni de notițe.
+const PAGE = 40;
+
 export function Journal() {
   const { brews, coffees, methods, grinders } = useData();
   const [methodId, setMethodId] = useState(() => sessionStorage.getItem('journalMethod') ?? '');
   const [coffeeId, setCoffeeId] = useState(() => sessionStorage.getItem('journalCoffee') ?? '');
 
+  const [limit, setLimitState] = useState(() => Number(sessionStorage.getItem('journalLimit')) || PAGE);
+  const setLimit = (n: number) => {
+    setLimitState(n);
+    sessionStorage.setItem('journalLimit', String(n));
+  };
+
   const setMethod = (id: string) => {
     setMethodId(id);
     sessionStorage.setItem('journalMethod', id);
+    setLimit(PAGE);
   };
   const setCoffee = (id: string) => {
     setCoffeeId(id);
     sessionStorage.setItem('journalCoffee', id);
+    setLimit(PAGE);
   };
 
   const filtered = brews.filter((b) => (!methodId || b.methodId === methodId) && (!coffeeId || b.coffeeId === coffeeId));
 
-  const days = useMemo(() => {
-    const groups: { key: number; items: Brew[] }[] = [];
-    for (const b of filtered) {
-      const k = dayKey(b.date);
-      const last = groups[groups.length - 1];
-      if (last && last.key === k) last.items.push(b);
-      else groups.push({ key: k, items: [b] });
-    }
-    return groups;
-  }, [filtered]);
+  // Tăiem la capătul unei zile, ca o zi să nu apară pe jumătate.
+  let cut = Math.min(limit, filtered.length);
+  if (cut > 0 && cut < filtered.length) {
+    const k = dayKey(filtered[cut - 1].date);
+    while (cut < filtered.length && dayKey(filtered[cut].date) === k) cut++;
+  }
+  const rest = filtered.length - cut;
+
+  const days: { key: number; items: Brew[] }[] = [];
+  for (const b of filtered.slice(0, cut)) {
+    const k = dayKey(b.date);
+    const last = days[days.length - 1];
+    if (last && last.key === k) last.items.push(b);
+    else days.push({ key: k, items: [b] });
+  }
 
   const usedMethods = methods.filter((m) => brews.some((b) => b.methodId === m.id));
   const usedCoffees = coffees.filter((c) => brews.some((b) => b.coffeeId === c.id));
@@ -118,6 +134,11 @@ export function Journal() {
               </ul>
             </section>
           ))}
+          {rest > 0 && (
+            <button type="button" class="btn ghost block more-btn" onClick={() => setLimit(cut + PAGE * 2)}>
+              Mai vechi ({rest === 1 ? 'încă un preparat' : `încă ${deNum(rest)} preparate`})
+            </button>
+          )}
         </>
       )}
     </div>

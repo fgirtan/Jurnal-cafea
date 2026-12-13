@@ -10,7 +10,8 @@ export default defineConfig({
   plugins: [
     preact(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Versiunea nouă așteaptă până nu ești într-un formular (src/update.ts).
+      registerType: 'prompt',
       includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon.svg'],
       manifest: {
         name: 'Jurnal de cafea',
