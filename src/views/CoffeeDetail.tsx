@@ -2,7 +2,7 @@ import { deleteCoffee, saveCoffee, useData } from '../db';
 import { Cherries, Empty, Icon, PageHeader, ProcessTag, Recipe } from '../components';
 import { go } from '../router';
 import { daysSince, formatIsoDate, shortDate } from '../util';
-import { milkLabel, tasteLabel } from '../methods';
+import { milkLabel, puckLabel, tasteLabel } from '../methods';
 import type { Brew } from '../types';
 
 /** Cea mai bună rețetă: nota cea mai mare, la egalitate cea mai recentă. */
@@ -66,7 +66,7 @@ export function CoffeeDetail({ id }: { id: string }) {
             {b.taste != null && b.taste !== 0 && <span class={`taste t${b.taste}`}>{tasteLabel(b.taste)}</span>}
             {b.flavors?.map((f) => <span key={f} class="flavor">{f}</span>)}
           </span>
-          {b.milk && <span class="h-milk small muted">{milkLabel(b.milk)}</span>}
+          {(puckLabel(b) || b.milk) && <span class="h-milk small muted">{[puckLabel(b), milkLabel(b.milk)].filter(Boolean).join(' · ')}</span>}
         </a>
       </li>
     );

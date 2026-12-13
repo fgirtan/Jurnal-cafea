@@ -32,6 +32,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['ocr/**'],
+        // Notificările pentru alarmele de întreținere (public/push-sw.js).
+        importScripts: ['push-sw.js'],
         navigateFallback: `${base}index.html`,
         runtimeCaching: [
           {

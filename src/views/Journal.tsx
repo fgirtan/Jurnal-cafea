@@ -2,10 +2,11 @@ import { useMemo, useState } from 'preact/hooks';
 import { useData } from '../db';
 import { Cherries, Chip, Empty, PageHeader, Recipe } from '../components';
 import { clock, coffeeTitle, dayKey, dayLabel } from '../util';
-import { milkLabel, tasteLabel } from '../methods';
+import { milkLabel, puckLabel, tasteLabel } from '../methods';
 import { findRecipe } from '../recipes';
 import type { Brew } from '../types';
 import { MoveLocalBanner } from './MoveLocal';
+import { CareBanner } from './Care';
 
 export function Journal() {
   const { brews, coffees, methods, grinders } = useData();
@@ -41,6 +42,7 @@ export function Journal() {
     <div class="page">
       <PageHeader title="Jurnal" />
       <MoveLocalBanner />
+      <CareBanner />
 
       {brews.length === 0 ? (
         coffees.length === 0 ? (
@@ -95,6 +97,7 @@ export function Journal() {
                         <div class="brew-meta">
                           <span class="method-name">{method?.name ?? 'Metodă ștearsă'}</span>
                           {grinder && <span>{grinder.name}</span>}
+                          {puckLabel(b) && <span class="puck-tag">{puckLabel(b)}</span>}
                           {b.milk && <span class="milk-tag">{milkLabel(b.milk)}</span>}
                           {findRecipe(b.recipe) && <span class="recipe-tag">{findRecipe(b.recipe)!.name}</span>}
                         </div>

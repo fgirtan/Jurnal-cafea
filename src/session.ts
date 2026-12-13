@@ -4,6 +4,7 @@ import { closeDB, deleteUserCache, initDB } from './db';
 import { AUTH_STORAGE_KEY, recoveryInUrl, supabase, urlAuthError } from './supabase';
 import { startSync, stopSync, syncNow } from './sync';
 import { go } from './router';
+import { disablePush } from './push';
 
 export type Session =
   | { phase: 'loading' }
@@ -152,6 +153,8 @@ export const signOut = () =>
     const { userId } = session;
     await syncNow().catch(() => {});
     stopSync();
+    // Alarmele contului nu mai sună pe acest telefon.
+    await disablePush(userId).catch(() => {});
     await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     await deleteUserCache(userId).catch(() => {});
     localStorage.removeItem(`apiKey:${userId}`);

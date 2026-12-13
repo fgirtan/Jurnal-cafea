@@ -9,7 +9,7 @@ Aplicație web instalabilă (PWA) pentru un jurnal de cafea de specialitate: ce 
 - **Cafele.** Prăjitorie, nume, origine, regiune, producător, procesare, varietate, prăjire, data prăjirii, altitudine, note de gust, gramaj. Le adaugi de mână sau dintr-o poză a pungii: câmpurile se completează automat, iar tu le verifici înainte să salvezi.
 - **Râșnițe.** Manuale sau electrice, cu numele treptelor (clicuri, trepte) și pasul pentru butoanele +/−.
 - **Metode de preparare.** Espresso, V60, AeroPress, French press și Moka sunt adăugate din start, fiecare cu valori de pornire. Poți adăuga altele.
-- **Preparate.** Cafea, metodă, râșniță, grad de râșnire, doză, apă, yield, timp de extracție (cu cronometru), temperatură, notă de la 1 la 5, gust (acru ↔ amar) și note. Raportul se calculează singur.
+- **Preparate.** Cafea, metodă, râșniță, grad de râșnire, doză, apă, yield, timp de extracție (cu cronometru), temperatură, notă de la 1 la 5, gust (acru ↔ amar) și note. Raportul se calculează singur. La espresso notezi și sita din portafiltru (sitele tale, din lista espressorului), dacă ai folosit WDT și băutura cu lapte.
 - **Istoric pe cafea și metodă.** În fișa fiecărei cafele vezi preparatele grupate pe metodă și cea mai bună rețetă. La un preparat nou, aplicația pornește de la ultima rețetă cu aceeași cafea și metodă și îți arată și rețeta cea mai bună.
 
 ## Citirea pozei
@@ -36,6 +36,19 @@ Aplicația se poate folosi și **fără cont**, cu jurnalul doar pe acel telefon
 5. Pune *Project URL* și cheia *publishable* (sau *anon*) în `src/config.ts`, ori în variabilele `VITE_SUPABASE_URL` și `VITE_SUPABASE_KEY` la build. Nu pune niciodată cheia *secret* / *service_role*.
 
 Fără aceste valori, aplicația merge doar local, fără conturi.
+
+## Întreținerea espressorului și alarmele
+
+La metoda Espresso, pagina *Întreținere* (din Echipament) ține data ultimei decalcifieri, a ultimei mentenanțe și a ultimului backflush, cu perioada aleasă de tine. Când e timpul, Jurnalul arată un banner de unde bifezi dintr-o apăsare.
+
+Alarmele care sună cu aplicația închisă sunt notificări Web Push, trimise de funcția Supabase `remind`. Ceasul din Postgres (`pg_cron`) o cheamă la 5 minute; ea trimite alarmele ajunse la termen și le repetă zilnic, la aceeași oră, până le bifezi. Configurarea, o singură dată:
+
+1. În *SQL Editor*, rulează `supabase/alarms.sql` (tabelele pentru telefoane și ceasul).
+2. În *Edge Functions → Deploy a new function → Via Editor*, numește funcția `remind`, lipește `supabase/functions/remind/index.ts` și apasă *Deploy*.
+3. La funcția `remind`, oprește verificarea JWT (*Verify JWT*): ceasul o cheamă fără cont. Funcția nu dă nimic din jurnal: trimite doar alarmele ajunse la termen și, pentru un cont autentificat, o alarmă de probă.
+4. În aplicație: Echipament → Întreținere espressor → *Pornește alarmele pe acest telefon*, apoi *Trimite o alarmă de probă*. Pe iPhone, aplicația trebuie deschisă de pe ecranul principal (iOS 16.4 sau mai nou).
+
+Cheile serverului pentru notificări (VAPID) le generează funcția la primul apel și le ține în tabelul `jc_push_keys`, la care aplicația nu are acces.
 
 ## Instalare pe telefon
 

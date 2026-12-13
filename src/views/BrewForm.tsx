@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { deleteBrew, getState, saveBrew, useData } from '../db';
+import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
 import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
-import { FLAVORS, METHOD_INFO, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint } from '../methods';
+import { FLAVORS, METHOD_INFO, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint, sameBasket } from '../methods';
 import type { Brew, Method } from '../types';
 import { coffeeTitle, fmtNum, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { bestBrew } from './CoffeeDetail';
@@ -21,6 +21,8 @@ interface Values {
   milkDrink: string;
   milkType: string;
   milkAmount: string;
+  basket: string;
+  wdt: boolean | null;
 }
 
 const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
@@ -30,6 +32,7 @@ function valuesFrom(b: Brew): Values {
   return {
     grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp),
     milkOn: Boolean(b.milk), milkDrink: b.milk?.drink ?? '', milkType: b.milk?.type ?? '', milkAmount: s(b.milk?.amount),
+    basket: b.basket ?? '', wdt: b.wdt ?? null,
   };
 }
 
@@ -64,6 +67,9 @@ function suggestedValues(coffeeId: string, method: Method | undefined): Values {
     milkDrink: '',
     milkType: getState().brews.find((b) => b.milk?.type)?.milk?.type ?? '',
     milkAmount: '',
+    // Filtrul și WDT rămân de obicei aceleași de la o cafea la alta.
+    basket: sameMethod?.basket ?? '',
+    wdt: sameMethod?.wdt ?? null,
   };
 }
 
@@ -109,7 +115,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const [flavors, setFlavors] = useState<string[]>(existing?.flavors ?? []);
   const [customFlavor, setCustomFlavor] = useState('');
 
-  const upd = (k: keyof Values) => (val: string | boolean) => {
+  const upd = (k: keyof Values) => (val: string | boolean | null) => {
     touched.current = true;
     setV((x) => ({ ...x, [k]: val }));
   };
@@ -133,6 +139,16 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   };
   // Gusturile tale adăugate de mână rămân disponibile la preparatele următoare.
   const flavorOptions = [...new Set([...FLAVORS, ...brews.flatMap((b) => b.flavors ?? []), ...flavors])];
+  // Sitele tale: lista espressorului, apoi ce ai mai scris la preparate (o dată fiecare, fără să conteze literele mari).
+  const basketOptions = (() => {
+    const seen = new Set<string>();
+    return [...(method?.baskets ?? []), ...brews.filter((b) => b.methodId === methodId).map((b) => b.basket ?? '')].filter((x) => {
+      const k = x.trim().toLowerCase();
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  })();
 
   // La cafea sau metodă nouă, propune din nou valorile, dacă nu au fost modificate de mână.
   useEffect(() => {
@@ -192,11 +208,18 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
       taste,
       flavors,
       milk: info.milk && v.milkOn ? { drink: v.milkDrink, type: v.milkType, amount: num(v.milkAmount) } : null,
+      basket: info.puck ? v.basket.trim() : '',
+      wdt: info.puck ? v.wdt : null,
       recipe: recipeId,
       notes: notes.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
     await saveBrew(brew);
+    // O sită nouă scrisă aici intră în lista espressorului, ca s-o alegi data viitoare dintr-o apăsare.
+    const fresh = getState().methods.find((m) => m.id === methodId);
+    if (fresh && brew.basket && !(fresh.baskets ?? []).some((x) => sameBasket(x, brew.basket!))) {
+      await saveMethod({ ...fresh, baskets: [...(fresh.baskets ?? []), brew.basket] });
+    }
     if (existing) back('/');
     else go('/', true);
   };
@@ -306,6 +329,33 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
             <Timer value={v.time} onChange={upd('time')} />
           </Field>
         </div>
+
+        {info.puck && (
+          <div class="puck">
+            <Field label="Sită" hint="din portafiltru" wide>
+              <input value={v.basket} onInput={(e) => upd('basket')((e.target as HTMLInputElement).value)} placeholder="ex. IMS Competition 20 g" />
+            </Field>
+            {basketOptions.length > 0 ? (
+              <div class="chips wrap basket-chips" role="group" aria-label="Sitele tale">
+                {basketOptions.map((b) => (
+                  <Chip key={b} active={sameBasket(v.basket, b)} onClick={() => upd('basket')(sameBasket(v.basket, b) ? '' : b)}>{b}</Chip>
+                ))}
+              </div>
+            ) : (
+              <p class="small muted basket-hint">Scrie sita o dată și rămâne în lista ta. Lista o găsești și la Echipament, la {method?.name ?? 'Espresso'}.</p>
+            )}
+            <div class="field wide">
+              <span class="field-label">WDT<span class="field-hint">ai amestecat cafeaua cu acele?</span></span>
+              <div class="segmented" role="radiogroup" aria-label="WDT">
+                {[false, true].map((on) => (
+                  <button key={String(on)} type="button" role="radio" aria-checked={v.wdt === on} class={v.wdt === on ? 'active' : ''} onClick={() => upd('wdt')(v.wdt === on ? null : on)}>
+                    {on ? 'Cu WDT' : 'Fără WDT'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {info.milk && (
           <div class="milk">

@@ -38,7 +38,10 @@ function createSlimClient(url: string, key: string) {
   return { auth, from: (table: string) => rest.from(table) };
 }
 
-export const supabase = SUPABASE_URL && SUPABASE_KEY ? createSlimClient(SUPABASE_URL.replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, ''), SUPABASE_KEY) : null;
+/** Adresa proiectului, fără /rest/v1 sau /auth/v1 la coadă (oricum ar fi fost copiată). */
+export const SUPABASE_BASE = SUPABASE_URL ? SUPABASE_URL.replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, '') : '';
+
+export const supabase = SUPABASE_BASE && SUPABASE_KEY ? createSlimClient(SUPABASE_BASE, SUPABASE_KEY) : null;
 
 export const cloudEnabled = supabase !== null;
 

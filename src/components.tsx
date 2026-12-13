@@ -5,7 +5,7 @@ import { METHOD_INFO, ratio } from './methods';
 import { fmtNum, formatTime, parseTime } from './util';
 import { back } from './router';
 
-type IconName = 'journal' | 'bag' | 'grinder' | 'settings' | 'plus' | 'camera' | 'image' | 'back' | 'edit' | 'trash' | 'repeat' | 'check';
+type IconName = 'journal' | 'bag' | 'grinder' | 'settings' | 'plus' | 'camera' | 'image' | 'back' | 'edit' | 'trash' | 'repeat' | 'check' | 'bell';
 
 const PATHS: Record<IconName, string> = {
   journal: 'M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6zM6 3v18M10 8h5M10 12h5',
@@ -20,6 +20,7 @@ const PATHS: Record<IconName, string> = {
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   repeat: 'M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4',
   check: 'M5 12.5l4.5 4.5L19 7',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
 };
 
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {

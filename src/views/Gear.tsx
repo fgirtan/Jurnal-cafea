@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { deleteGrinder, deleteMethod, getState, saveGrinder, saveMethod, useData } from '../db';
 import { DurationInput, Empty, Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
-import { BUILTIN_METHODS, METHOD_INFO } from '../methods';
+import { BUILTIN_METHODS, METHOD_INFO, sameBasket } from '../methods';
+import { CareSummary } from './Care';
 import type { Grinder, GrinderType, Method, MethodType } from '../types';
 import { fmtNum, formatTime, num, parseTime, uid } from '../util';
 
@@ -65,7 +66,7 @@ export function Gear() {
                   <span class="gear-kind">{METHOD_INFO[m.type].label}</span>
                   <span class="gear-name">{m.name}</span>
                   <span class="muted small">
-                    {[d.dose && `${fmtNum(d.dose)} g`, d.water && `${fmtNum(d.water)} g apă`, d.yield && `${fmtNum(d.yield)} g yield`, d.time && formatTime(d.time)].filter(Boolean).join(', ')}
+                    {[d.dose && `${fmtNum(d.dose)} g`, d.water && `${fmtNum(d.water)} g apă`, d.yield && `${fmtNum(d.yield)} g yield`, d.time && formatTime(d.time), m.baskets?.length && sitesWord(m.baskets.length)].filter(Boolean).join(', ')}
                     {n > 0 && ` (${n})`}
                   </span>
                 </a>
@@ -82,9 +83,13 @@ export function Gear() {
           </button>
         )}
       </section>
+
+      <CareSummary />
     </div>
   );
 }
+
+const sitesWord = (n: number) => (n === 1 ? '1 sită' : n % 100 >= 20 || (n % 100 === 0 && n > 0) ? `${n} de site` : `${n} site`);
 
 export function GrinderForm({ id }: { id?: string }) {
   const existing = id ? getState().grinders.find((g) => g.id === id) : undefined;
@@ -168,8 +173,19 @@ export function MethodForm({ id }: { id?: string }) {
   const [yld, setYield] = useState(fmtNum(d.yield));
   const [time, setTime] = useState(d.time ? String(d.time) : '');
   const [temp, setTemp] = useState(fmtNum(d.temp));
+  const [baskets, setBaskets] = useState<string[]>(existing?.baskets ?? []);
+  const [newBasket, setNewBasket] = useState('');
   const [error, setError] = useState('');
   const info = METHOD_INFO[type];
+
+  const withNewBasket = (list: string[]) => {
+    const b = newBasket.trim();
+    return b && !list.some((x) => sameBasket(x, b)) ? [...list, b] : list;
+  };
+  const addBasket = () => {
+    setBaskets(withNewBasket(baskets));
+    setNewBasket('');
+  };
 
   const pickType = (t: MethodType) => {
     setType(t);
@@ -187,7 +203,10 @@ export function MethodForm({ id }: { id?: string }) {
     e.preventDefault();
     const t = parseTime(time);
     if (time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
+    // Pornim de la ce e acum în jurnal, ca să nu pierdem întreținerea (poate s-a schimbat între timp).
+    const latest = existing ? getState().methods.find((x) => x.id === existing.id) ?? existing : undefined;
     const m: Method = {
+      ...latest,
       id: existing?.id ?? uid(),
       type,
       name: name.trim() || info.label,
@@ -199,6 +218,7 @@ export function MethodForm({ id }: { id?: string }) {
         time: t ?? undefined,
         temp: num(temp) ?? undefined,
       },
+      baskets: info.puck ? withNewBasket(baskets) : latest?.baskets,
       createdAt: existing?.createdAt ?? Date.now(),
     };
     await saveMethod(m);
@@ -245,6 +265,39 @@ export function MethodForm({ id }: { id?: string }) {
             <textarea rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="ex. bloom 40 g, 3 turnări" />
           </Field>
         </div>
+        {info.puck && (
+          <div class="field wide baskets">
+            <span class="field-label">Sitele tale<span class="field-hint">le alegi apoi la fiecare espresso</span></span>
+            {baskets.length > 0 && (
+              <ul class="basket-list">
+                {baskets.map((b) => (
+                  <li key={b}>
+                    <span>{b}</span>
+                    <button type="button" class="link-btn" aria-label={`Șterge sita ${b}`} onClick={() => setBaskets(baskets.filter((x) => x !== b))}>Șterge</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div class="add-flavor">
+              <input
+                value={newBasket}
+                placeholder="ex. IMS Competition 20 g"
+                aria-label="Sită nouă"
+                onInput={(e) => setNewBasket((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addBasket();
+                  }
+                }}
+              />
+              <button type="button" class="btn ghost small" disabled={!newBasket.trim()} onClick={addBasket}>Adaugă</button>
+            </div>
+          </div>
+        )}
+        {existing?.type === 'espresso' && type === 'espresso' && (
+          <a class="btn ghost block" href={`#/care/${existing.id}`}>Întreținere: decalcifiere, mentenanță, backflush</a>
+        )}
         {error && <p class="error" role="alert">{error}</p>}
         <div class="form-actions">
           <button class="btn primary block" type="submit"><Icon name="check" size={18} /> {existing ? 'Salvează modificările' : 'Salvează metoda'}</button>

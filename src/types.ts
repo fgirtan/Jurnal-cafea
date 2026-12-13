@@ -39,12 +39,28 @@ export interface MethodDefaults {
   temp?: number;
 }
 
+export type CareKind = 'descale' | 'service' | 'backflush';
+
+/** O operație de întreținere a espressorului, repetată la câteva zile. */
+export interface CareTask {
+  last: string | null; // YYYY-MM-DD, ultima dată când ai făcut-o
+  every: number; // zile între două
+  alarm: boolean;
+  at: string; // HH:MM, ora la care sună alarma
+  dueAt: string | null; // ISO: când sună alarma, calculat pe telefon (în fusul tău orar); îl citește serverul
+  history: string[]; // datele de dinainte, cele mai noi primele
+}
+
+export type Care = Partial<Record<CareKind, CareTask>>;
+
 export interface Method {
   id: string;
   type: MethodType;
   name: string;
   notes: string;
   defaults: MethodDefaults;
+  care?: Care; // doar la espresso: întreținerea espressorului
+  baskets?: string[]; // doar la espresso: sitele tale pentru portafiltru, scrise de tine
   createdAt: number;
 }
 
@@ -70,6 +86,8 @@ export interface Brew {
   taste: number | null; // -2 foarte acru … 2 foarte amar
   flavors?: string[]; // dulce, fructat, floral…
   milk?: Milk | null; // doar la espresso
+  basket?: string; // doar la espresso: filtrul (sita) din portafiltru
+  wdt?: boolean | null; // doar la espresso: ai folosit WDT (null = nenotat)
   recipe?: string | null; // id-ul rețetei de pornire (src/recipes.ts)
   notes: string;
   createdAt: number;

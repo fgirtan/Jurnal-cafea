@@ -9,6 +9,7 @@ export interface MethodInfo {
   defaults: MethodDefaults;
   grindHint: string;
   milk?: boolean; // arată opțiunea de lapte
+  puck?: boolean; // arată filtrul din portafiltru și WDT
 }
 
 export const METHOD_INFO: Record<MethodType, MethodInfo> = {
@@ -21,6 +22,7 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
     defaults: { dose: 18, yield: 36, time: 28, temp: 93 },
     grindHint: 'fin',
     milk: true,
+    puck: true,
   },
   v60: {
     label: 'V60',
@@ -123,3 +125,12 @@ export const FLAVORS = [
   'Dulce', 'Fructat', 'Citric', 'Fructe de pădure', 'Floral', 'Ciocolată', 'Caramel',
   'Nucă', 'Condimentat', 'Ierbos', 'Pământos', 'Prăjit', 'Cremos', 'Astringent',
 ] as const;
+
+/** Aceeași sită, oricum ar fi scrisă (litere mari, spații). */
+export const sameBasket = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** „IMS Competition 20 · WDT” pentru jurnal și istoric. */
+export function puckLabel(b: Pick<Brew, 'basket' | 'wdt'>): string {
+  const wdt = b.wdt === true ? 'WDT' : b.wdt === false ? 'fără WDT' : '';
+  return [b.basket?.trim(), wdt].filter(Boolean).join(' · ');
+}
