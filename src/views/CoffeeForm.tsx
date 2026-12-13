@@ -28,7 +28,7 @@ export function CoffeeForm({ id }: { id?: string }) {
   const existing = id ? getState().coffees.find((c) => c.id === id) : undefined;
   const [fields, setFields] = useState<CoffeeFields>(() => {
     if (!existing) return { ...EMPTY };
-    const { id: _i, photo: _p, finished: _f, createdAt: _c, ...rest } = existing;
+    const { id: _i, photo: _p, finished: _f, createdAt: _c, bag: _b, ...rest } = existing;
     return { ...EMPTY, ...rest };
   });
   const [photo, setPhoto] = useState<string | undefined>(existing?.photo);
@@ -124,6 +124,8 @@ export function CoffeeForm({ id }: { id?: string }) {
       id: existing?.id ?? uid(),
       photo,
       finished: existing?.finished ?? false,
+      // Cântărirea pungii rămâne; la alt gramaj pe pungă, numărătoarea pornește de la el.
+      bag: existing?.bag && existing.weight.trim() === trimmed.weight ? existing.bag : null,
       createdAt: existing?.createdAt ?? Date.now(),
     };
     await saveCoffee(coffee);

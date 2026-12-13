@@ -247,3 +247,21 @@ export function DurationInput({ value, onChange, label = 'Durată' }: { value: s
     </div>
   );
 }
+
+/** Câmp de căutare cu buton de golire. */
+export function SearchBox({ value, onInput, label, placeholder }: { value: string; onInput: (v: string) => void; label: string; placeholder: string }) {
+  return (
+    <div class="search" role="search">
+      <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 20 20" />
+      </svg>
+      <input type="search" value={value} aria-label={label} placeholder={placeholder} enterKeyHint="search"
+        onInput={(e) => onInput((e.target as HTMLInputElement).value)} />
+      {value && (
+        <button type="button" class="search-clear" aria-label="Golește căutarea" onClick={() => onInput('')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      )}
+    </div>
+  );
+}

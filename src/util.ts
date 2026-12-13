@@ -92,3 +92,14 @@ export function deNum(n: number): string {
   const r = n % 100;
   return r >= 20 || (r === 0 && n > 0) ? `${n} de` : String(n);
 }
+
+/** Text pentru căutare: fără diacritice și litere mari („Huila” găsește „huila”, „cafea” găsește „cafeá”). */
+export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Toate cuvintele căutate apar undeva în câmpuri (în orice ordine). */
+export function matches(query: string, fields: (string | null | undefined)[]): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = fold(fields.filter(Boolean).join(' '));
+  return words.every((w) => hay.includes(w));
+}

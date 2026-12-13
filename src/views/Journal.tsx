@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
 import { useData } from '../db';
-import { Cherries, Chip, Empty, PageHeader, Recipe } from '../components';
-import { clock, coffeeTitle, dayKey, dayLabel, deNum } from '../util';
+import { Cherries, Chip, Empty, PageHeader, Recipe, SearchBox } from '../components';
+import { clock, coffeeTitle, dayKey, dayLabel, deNum, matches } from '../util';
 import { milkLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
 import { findRecipe } from '../recipes';
 import type { Brew } from '../types';
+import { ageText, roastAge } from '../stats';
 import { MoveLocalBanner } from './MoveLocal';
 import { CareBanner } from './Care';
 
@@ -33,7 +34,26 @@ export function Journal() {
     setLimit(PAGE);
   };
 
-  const filtered = brews.filter((b) => (!methodId || b.methodId === methodId) && (!coffeeId || b.coffeeId === coffeeId));
+  const [query, setQueryState] = useState(() => sessionStorage.getItem('journalQuery') ?? '');
+  const setQuery = (v: string) => {
+    setQueryState(v);
+    sessionStorage.setItem('journalQuery', v);
+    setLimit(PAGE);
+  };
+  const searching = query.trim() !== '';
+  // Caută în cafea, metodă, râșniță, rețetă, gusturi, lapte și note.
+  const hit = (b: Brew) => {
+    if (!searching) return true;
+    const c = coffees.find((x) => x.id === b.coffeeId);
+    return matches(query, [
+      coffeeTitle(c), c?.origin, c?.region, c?.process,
+      methods.find((m) => m.id === b.methodId)?.name,
+      grinders.find((g) => g.id === b.grinderId)?.name,
+      findRecipe(b.recipe)?.name, b.flavors?.join(' '), b.milk?.drink, b.milk?.type, b.basket, b.notes, b.next?.note,
+    ]);
+  };
+
+  const filtered = brews.filter((b) => (!methodId || b.methodId === methodId) && (!coffeeId || b.coffeeId === coffeeId) && hit(b));
 
   // Tăiem la capătul unei zile, ca o zi să nu apară pe jumătate.
   let cut = Math.min(limit, filtered.length);
@@ -74,6 +94,12 @@ export function Journal() {
         )
       ) : (
         <>
+          <SearchBox value={query} onInput={setQuery} label="Caută în jurnal" placeholder="Caută: cafea, gust, notă…" />
+          {searching && (
+            <p class="small muted search-count" role="status">
+              {filtered.length === 0 ? 'Niciun preparat găsit.' : filtered.length === 1 ? 'Un preparat găsit.' : `${deNum(filtered.length)} preparate găsite.`}
+            </p>
+          )}
           {usedMethods.length > 1 && (
             <div class="chips" role="group" aria-label="Filtrează după metodă">
               <Chip active={!methodId} onClick={() => setMethod('')}>Toate</Chip>
@@ -93,7 +119,7 @@ export function Journal() {
             </select>
           )}
 
-          {days.length === 0 && <p class="muted pad">Niciun preparat pentru filtrul ales.</p>}
+          {days.length === 0 && !searching && <p class="muted pad">Niciun preparat pentru filtrul ales.</p>}
 
           {days.map((d) => (
             <section key={d.key} class="day">
@@ -117,6 +143,7 @@ export function Journal() {
                           {valveLabel(b.valve) && <span class="puck-tag">{valveLabel(b.valve)}</span>}
                           {b.milk && <span class="milk-tag">{milkLabel(b.milk)}</span>}
                           {findRecipe(b.recipe) && <span class="recipe-tag">{findRecipe(b.recipe)!.name}</span>}
+                          {coffee && roastAge(coffee.roastDate, b.date) != null && <span>{ageText(roastAge(coffee.roastDate, b.date)!)}</span>}
                         </div>
                         <Recipe brew={b} method={method} grinderLabel={grinder?.name} />
                         {(b.rating > 0 || b.taste != null || (b.flavors?.length ?? 0) > 0) && (

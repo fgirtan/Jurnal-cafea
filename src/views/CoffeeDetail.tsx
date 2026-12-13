@@ -4,6 +4,10 @@ import { go } from '../router';
 import { daysSince, deNum, formatIsoDate, shortDate } from '../util';
 import { milkLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
 import type { Brew } from '../types';
+import { ageText, bagGrams, ratingByAge, roastAge } from '../stats';
+import { BagCard } from './coffee/Bag';
+import { AgeRatings } from './coffee/AgeRatings';
+import { DialIn } from './coffee/DialIn';
 
 /** Cea mai bună rețetă: nota cea mai mare, la egalitate cea mai recentă. */
 export function bestBrew(brews: Brew[]): Brew | undefined {
@@ -44,6 +48,8 @@ export function CoffeeDetail({ id }: { id: string }) {
     ['Gramaj', coffee.weight ? `${coffee.weight} g` : ''],
   ];
 
+  const ages = ratingByAge(mine, [coffee]);
+  const fresh = bagGrams(coffee.weight);
   const toggleFinished = () => saveCoffee({ ...coffee, finished: !coffee.finished });
   const remove = async () => {
     const n = mine.length;
@@ -56,6 +62,8 @@ export function CoffeeDetail({ id }: { id: string }) {
   const row = (b: Brew) => {
     const method = methods.find((m) => m.id === b.methodId);
     const grinder = grinders.find((g) => g.id === b.grinderId);
+    const age = roastAge(coffee.roastDate, b.date);
+    const extra = [age != null ? ageText(age) : '', puckLabel(b), valveLabel(b.valve), milkLabel(b.milk)].filter(Boolean);
     return (
       <li key={b.id}>
         <a class="history-row" href={`#/brew/${b.id}`}>
@@ -66,7 +74,7 @@ export function CoffeeDetail({ id }: { id: string }) {
             {b.taste != null && b.taste !== 0 && <span class={`taste t${b.taste}`}>{tasteLabel(b.taste)}</span>}
             {b.flavors?.map((f) => <span key={f} class="flavor">{f}</span>)}
           </span>
-          {(puckLabel(b) || b.milk || valveLabel(b.valve)) && <span class="h-milk small muted">{[puckLabel(b), valveLabel(b.valve), milkLabel(b.milk)].filter(Boolean).join(' · ')}</span>}
+          {extra.length > 0 && <span class="h-milk small muted">{extra.join(' · ')}</span>}
         </a>
       </li>
     );
@@ -106,6 +114,8 @@ export function CoffeeDetail({ id }: { id: string }) {
       </dl>
       {coffee.comments && <p class="comments">{coffee.comments}</p>}
 
+      <BagCard coffee={coffee} brews={brews} />
+
       <a class="btn primary block" href={`#/brew/new?coffee=${coffee.id}`}>
         <Icon name="plus" size={18} /> Notează un preparat cu ea
       </a>
@@ -133,6 +143,7 @@ export function CoffeeDetail({ id }: { id: string }) {
                 {best.milk && <p class="small muted">{milkLabel(best.milk)}</p>}
               </div>
             )}
+            {items.length >= 3 && <DialIn brews={items} grinders={grinders} type={method.type} roastDate={coffee.roastDate} bestId={best?.id} />}
             <a class="btn ghost small" href={`#/brew/new?coffee=${coffee.id}&method=${method.id}&from=${(best ?? items[0]).id}`}>
               <Icon name="repeat" size={16} /> Prepară din nou {best ? 'după cea mai bună' : 'ca ultima dată'}
             </a>
@@ -147,7 +158,18 @@ export function CoffeeDetail({ id }: { id: string }) {
         </section>
       )}
 
+      {ages && (
+        <section class="method-history">
+          <AgeRatings rows={ages} title="Vârsta cafelei și nota" />
+        </section>
+      )}
+
       <div class="danger-zone">
+        {coffee.finished && fresh != null && (
+          <button type="button" class="btn ghost" onClick={() => saveCoffee({ ...coffee, finished: false, bag: { left: fresh, at: Date.now() } })}>
+            Am luat o pungă nouă
+          </button>
+        )}
         <button type="button" class="btn ghost" onClick={toggleFinished}>
           {coffee.finished ? 'Mută înapoi la cafelele active' : 'Am terminat punga'}
         </button>

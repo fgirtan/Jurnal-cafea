@@ -18,6 +18,7 @@ export interface Coffee {
   comments: string;
   photo?: string; // data URL JPEG, micșorat
   finished: boolean;
+  bag?: { left: number; at: number } | null; // punga deschisă sau cântărită la `at` (ms), cu `left` grame; fără ea, gramajul de pe pungă
   createdAt: number;
 }
 
@@ -143,7 +144,7 @@ export interface Brew {
   createdAt: number;
 }
 
-export type CoffeeFields = Omit<Coffee, 'id' | 'photo' | 'finished' | 'createdAt'>;
+export type CoffeeFields = Omit<Coffee, 'id' | 'photo' | 'finished' | 'createdAt' | 'bag'>;
 
 export interface Backup {
   app: 'jurnal-cafea';

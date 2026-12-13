@@ -14,6 +14,7 @@ import { joinRo, recipeChanges, suggestedValues, valuesFrom, valveFrom, withReci
 import { MilkFields, NextTimeField, PuckFields, ValveFields } from './brew/fields';
 import { Timer } from './brew/Timer';
 import { guideRatio, guideSteps, guideText, scaleGuide } from '../guide';
+import { ageText, bagState, leftText, roastAge } from '../stats';
 
 type PlanState = { key: string; state: 'applied' | 'dismissed'; before?: Values; skipped?: string[] };
 
@@ -215,6 +216,12 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
     setPlan(null);
   };
 
+  // Vârsta cafelei în ziua preparatului și cât a mai rămas în pungă (doar la un preparat nou).
+  const coffee = coffees.find((c) => c.id === coffeeId);
+  const age = coffee ? roastAge(coffee.roastDate, dateTouched.current ? fromLocalInput(date) : existing?.date ?? Date.now()) : null;
+  const bag = coffee && !existing && !coffee.finished ? bagState(coffee, brews) : null;
+  const dose = num(v.dose);
+
   const changes = recipe ? recipeChanges(v, recipe, type, info.water) : [];
   // Ce îți spune cronometrul: pașii rețetei (cu gramele pentru apa ta), supapa și ținta de timp.
   const steps = guideSteps({
@@ -343,6 +350,15 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
             ))}
           </select>
         </Field>
+        {(age != null || bag) && (
+          <p class="small muted coffee-facts">
+            {age != null && <span>{ageText(age)}</span>}
+            {age != null && bag && ' · '}
+            {bag && (bag.empty || (dose != null && bag.left < dose)
+              ? <span class="warn">{bag.empty ? 'punga ar trebui să fie goală' : `mai ai ${leftText(bag.left)}, mai puțin decât doza`}</span>
+              : <span>mai ai {leftText(bag.left)} în pungă</span>)}
+          </p>
+        )}
 
         <div class="field wide">
           <span class="field-label">Metodă</span>
