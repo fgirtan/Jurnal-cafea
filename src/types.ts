@@ -48,6 +48,12 @@ export interface Method {
   createdAt: number;
 }
 
+export interface Milk {
+  drink: string; // Cappuccino, Flat white…
+  type: string; // Vacă, Ovăz…
+  amount: number | null; // ml
+}
+
 export interface Brew {
   id: string;
   date: number;
@@ -62,6 +68,8 @@ export interface Brew {
   temp: number | null; // °C
   rating: number; // 0 = fără notă, 1–5
   taste: number | null; // -2 foarte acru … 2 foarte amar
+  flavors?: string[]; // dulce, fructat, floral…
+  milk?: Milk | null; // doar la espresso
   notes: string;
   createdAt: number;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { deleteGrinder, deleteMethod, getState, saveGrinder, saveMethod, useData } from '../db';
-import { Empty, Field, Icon, PageHeader } from '../components';
+import { DurationInput, Empty, Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
 import { BUILTIN_METHODS, METHOD_INFO } from '../methods';
 import type { Grinder, GrinderType, Method, MethodType } from '../types';
@@ -163,7 +163,7 @@ export function MethodForm({ id }: { id?: string }) {
   const [dose, setDose] = useState(fmtNum(d.dose));
   const [water, setWater] = useState(fmtNum(d.water));
   const [yld, setYield] = useState(fmtNum(d.yield));
-  const [time, setTime] = useState(d.time ? formatTime(d.time).replace(' s', '') : '');
+  const [time, setTime] = useState(d.time ? String(d.time) : '');
   const [temp, setTemp] = useState(fmtNum(d.temp));
   const [error, setError] = useState('');
   const info = METHOD_INFO[type];
@@ -175,7 +175,7 @@ export function MethodForm({ id }: { id?: string }) {
       setDose(fmtNum(nd.dose));
       setWater(fmtNum(nd.water));
       setYield(fmtNum(nd.yield));
-      setTime(nd.time ? formatTime(nd.time).replace(' s', '') : '');
+      setTime(nd.time ? String(nd.time) : '');
       setTemp(fmtNum(nd.temp));
     }
   };
@@ -183,7 +183,7 @@ export function MethodForm({ id }: { id?: string }) {
   const save = async (e: Event) => {
     e.preventDefault();
     const t = parseTime(time);
-    if (time.trim() && t == null) return setError('Timpul nu e valid. Scrie secunde (28) sau minute:secunde (2:30).');
+    if (time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
     const m: Method = {
       id: existing?.id ?? uid(),
       type,
@@ -236,7 +236,7 @@ export function MethodForm({ id }: { id?: string }) {
           <Field label="Doză" hint="g"><input inputMode="decimal" value={dose} onInput={(e) => setDose((e.target as HTMLInputElement).value)} /></Field>
           {info.water && <Field label="Apă" hint="g"><input inputMode="decimal" value={water} onInput={(e) => setWater((e.target as HTMLInputElement).value)} /></Field>}
           <Field label="Yield" hint="g"><input inputMode="decimal" value={yld} onInput={(e) => setYield((e.target as HTMLInputElement).value)} /></Field>
-          <Field label="Timp" hint="s sau m:ss"><input inputMode="numeric" value={time} onInput={(e) => setTime((e.target as HTMLInputElement).value)} /></Field>
+          <Field label="Timp" wide><DurationInput value={time} onChange={setTime} /></Field>
           <Field label="Temperatură" hint="°C"><input inputMode="decimal" value={temp} onInput={(e) => setTemp((e.target as HTMLInputElement).value)} /></Field>
           <Field label="Note" wide>
             <textarea rows={2} value={notes} onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)} placeholder="ex. bloom 40 g, 3 turnări" />

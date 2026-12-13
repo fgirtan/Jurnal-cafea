@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { deleteBrew, getState, saveBrew, useData } from '../db';
-import { Cherries, Chip, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
+import { Cherries, Chip, DurationInput, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
 import { back, go } from '../router';
-import { METHOD_INFO, TASTE, dialInHint } from '../methods';
+import { FLAVORS, METHOD_INFO, MILK_DRINKS, MILK_TYPES, TASTE, dialInHint } from '../methods';
 import type { Brew, Method } from '../types';
-import { coffeeTitle, fmtNum, formatTime, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
+import { coffeeTitle, fmtNum, fromLocalInput, num, parseTime, shortDate, toLocalInput, uid } from '../util';
 import { bestBrew } from './CoffeeDetail';
 
 interface Values {
@@ -15,13 +15,20 @@ interface Values {
   yield: string;
   time: string;
   temp: string;
+  milkOn: boolean;
+  milkDrink: string;
+  milkType: string;
+  milkAmount: string;
 }
 
 const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
-const timeStr = (n: number | null | undefined) => (n == null ? '' : n < 60 ? String(Math.round(n)) : formatTime(n));
+const timeStr = (n: number | null | undefined) => (n == null ? '' : String(Math.round(n)));
 
 function valuesFrom(b: Brew): Values {
-  return { grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp) };
+  return {
+    grinderId: b.grinderId, grind: b.grind, dose: s(b.dose), water: s(b.water), yield: s(b.yield), time: timeStr(b.time), temp: s(b.temp),
+    milkOn: Boolean(b.milk), milkDrink: b.milk?.drink ?? '', milkType: b.milk?.type ?? '', milkAmount: s(b.milk?.amount),
+  };
 }
 
 /** Pornește de la ultima rețetă cu aceeași cafea și metodă, apoi de la ultima cu metoda, apoi de la valorile metodei. */
@@ -39,6 +46,10 @@ function suggestedValues(coffeeId: string, method: Method | undefined): Values {
     yield: s(d.yield),
     time: timeStr(d.time),
     temp: s(d.temp),
+    milkOn: false,
+    milkDrink: '',
+    milkType: getState().brews.find((b) => b.milk?.type)?.milk?.type ?? '',
+    milkAmount: '',
   };
 }
 
@@ -76,10 +87,33 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
   const touched = useRef(Boolean(existing || query.get('from')));
   const [error, setError] = useState('');
 
-  const upd = (k: keyof Values) => (val: string) => {
+  const [flavors, setFlavors] = useState<string[]>(existing?.flavors ?? []);
+  const [customFlavor, setCustomFlavor] = useState('');
+
+  const upd = (k: keyof Values) => (val: string | boolean) => {
     touched.current = true;
     setV((x) => ({ ...x, [k]: val }));
   };
+
+  // Alegerea băuturii propune cantitatea obișnuită de lapte, dacă nu ai scris tu alta.
+  const pickDrink = (name: string) => {
+    touched.current = true;
+    setV((x) => {
+      const drink = x.milkDrink === name ? '' : name;
+      const wasDefault = !x.milkAmount || MILK_DRINKS.some((d) => String(d.ml) === x.milkAmount);
+      const ml = MILK_DRINKS.find((d) => d.name === drink)?.ml;
+      return { ...x, milkDrink: drink, milkAmount: wasDefault && ml ? String(ml) : x.milkAmount };
+    });
+  };
+
+  const toggleFlavor = (f: string) => setFlavors((fs) => (fs.includes(f) ? fs.filter((x) => x !== f) : [...fs, f]));
+  const addCustomFlavor = () => {
+    const f = customFlavor.trim();
+    if (f && !flavors.some((x) => x.toLowerCase() === f.toLowerCase())) setFlavors([...flavors, f]);
+    setCustomFlavor('');
+  };
+  // Gusturile tale adăugate de mână rămân disponibile la preparatele următoare.
+  const flavorOptions = [...new Set([...FLAVORS, ...brews.flatMap((b) => b.flavors ?? []), ...flavors])];
 
   // La cafea sau metodă nouă, propune din nou valorile, dacă nu au fost modificate de mână.
   useEffect(() => {
@@ -109,7 +143,7 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
     if (!coffeeId) return setError('Alege cafeaua.');
     if (!methodId) return setError('Alege metoda de preparare.');
     const t = parseTime(v.time);
-    if (v.time.trim() && t == null) return setError('Timpul nu e valid. Scrie secunde (28) sau minute:secunde (2:30).');
+    if (v.time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
     const brew: Brew = {
       id: existing?.id ?? uid(),
       // Câmpul are precizie de minut; dacă nu a fost modificat, păstrăm ora exactă (ordinea în jurnal).
@@ -125,6 +159,8 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
       temp: num(v.temp),
       rating,
       taste,
+      flavors,
+      milk: info.milk && v.milkOn ? { drink: v.milkDrink, type: v.milkType, amount: num(v.milkAmount) } : null,
       notes: notes.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -218,10 +254,45 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
           <Field label="Temperatură" hint="°C">
             <Stepper label="temperatura" value={v.temp} onInput={upd('temp')} step={1} unit="°C" />
           </Field>
-          <Field label={info.timeLabel} hint="secunde sau m:ss" wide>
+          <Field label={info.timeLabel} wide>
             <Timer value={v.time} onChange={upd('time')} />
           </Field>
         </div>
+
+        {info.milk && (
+          <div class="milk">
+            <div class="segmented" role="radiogroup" aria-label="Lapte">
+              {[false, true].map((on) => (
+                <button key={String(on)} type="button" role="radio" aria-checked={v.milkOn === on} class={v.milkOn === on ? 'active' : ''} onClick={() => upd('milkOn')(on)}>
+                  {on ? 'Cu lapte' : 'Fără lapte'}
+                </button>
+              ))}
+            </div>
+            {v.milkOn && (
+              <>
+                <div class="field">
+                  <span class="field-label">Băutură</span>
+                  <div class="chips wrap" role="group" aria-label="Băutură">
+                    {MILK_DRINKS.map((d) => (
+                      <Chip key={d.name} active={v.milkDrink === d.name} onClick={() => pickDrink(d.name)}>{d.name}</Chip>
+                    ))}
+                  </div>
+                </div>
+                <div class="field">
+                  <span class="field-label">Lapte</span>
+                  <div class="chips wrap" role="group" aria-label="Tip de lapte">
+                    {MILK_TYPES.map((t) => (
+                      <Chip key={t} active={v.milkType === t} onClick={() => upd('milkType')(v.milkType === t ? '' : t)}>{t}</Chip>
+                    ))}
+                  </div>
+                </div>
+                <Field label="Cantitate lapte" hint="ml">
+                  <Stepper label="cantitatea de lapte" value={v.milkAmount} onInput={upd('milkAmount')} step={10} unit="ml" inputMode="numeric" />
+                </Field>
+              </>
+            )}
+          </div>
+        )}
 
         <div class="verdict">
           <div class="field wide">
@@ -230,7 +301,30 @@ export function BrewForm({ id, query }: { id?: string; query: URLSearchParams })
           </div>
           <div class="field wide">
             <span class="field-label">Gust</span>
-            <div class="taste-scale" role="radiogroup" aria-label="Gust">
+            <div class="chips wrap flavor-chips" role="group" aria-label="Gust">
+              {flavorOptions.map((f) => (
+                <Chip key={f} active={flavors.includes(f)} onClick={() => toggleFlavor(f)}>{f}</Chip>
+              ))}
+            </div>
+            <div class="add-flavor">
+              <input
+                value={customFlavor}
+                placeholder="Alt gust, ex. piersică"
+                aria-label="Alt gust"
+                onInput={(e) => setCustomFlavor((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomFlavor();
+                  }
+                }}
+              />
+              <button type="button" class="btn ghost small" disabled={!customFlavor.trim()} onClick={addCustomFlavor}>Adaugă</button>
+            </div>
+          </div>
+          <div class="field wide">
+            <span class="field-label">Echilibru</span>
+            <div class="taste-scale" role="radiogroup" aria-label="Echilibru: acru sau amar">
               {TASTE.map((t) => (
                 <button
                   key={t.value}
@@ -294,7 +388,7 @@ function Timer({ value, onChange }: { value: string; onChange: (v: string) => vo
     if (running) {
       setRunning(false);
       const sec = Math.round((Date.now() - start.current) / 1000);
-      onChange(sec < 60 ? String(sec) : formatTime(sec));
+      onChange(String(sec));
     } else {
       start.current = Date.now();
       setElapsed(0);
@@ -305,15 +399,13 @@ function Timer({ value, onChange }: { value: string; onChange: (v: string) => vo
   const shown = running ? elapsed : null;
   return (
     <div class={`timer${running ? ' running' : ''}`}>
-      <input
-        type="text"
-        inputMode="numeric"
-        value={shown != null ? (shown < 60 ? shown.toFixed(1) : formatTime(shown)) : value}
-        readOnly={running}
-        aria-label="Timp"
-        placeholder="0"
-        onInput={(e) => onChange((e.target as HTMLInputElement).value)}
-      />
+      {shown != null ? (
+        <output class="timer-live" aria-live="off">
+          {Math.floor(shown / 60)}:{(shown % 60).toFixed(1).padStart(4, '0')}
+        </output>
+      ) : (
+        <DurationInput value={value} onChange={onChange} />
+      )}
       <button type="button" class={`btn ${running ? 'danger' : 'ghost'}`} onClick={toggle}>
         {running ? 'Oprește' : 'Cronometru'}
       </button>

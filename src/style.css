@@ -71,6 +71,13 @@ html {
   background: var(--paper);
 }
 
+/* Fără zoom la dublu tap (pinch-zoom rămâne). */
+html,
+body,
+* {
+  touch-action: manipulation;
+}
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -1021,18 +1028,55 @@ textarea.auto {
   align-items: stretch;
 }
 
-.timer input {
+.timer .duration {
   flex: 1;
-  font-size: 1.6rem !important;
+}
+
+.timer-live {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  border: 1.5px solid var(--cherry);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--cherry);
+  font-size: 1.6rem;
   font-weight: 720;
   font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
-.timer.running input {
-  border-color: var(--cherry);
-  color: var(--cherry);
+.duration {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+
+.duration label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.duration input[type='text'] {
+  padding-right: 36px;
+  text-align: center;
+  font-size: 1.45rem;
+  font-weight: 720;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  min-height: 52px;
+}
+
+.duration span {
+  position: absolute;
+  right: 12px;
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  pointer-events: none;
 }
 
 .timer .btn {
@@ -1384,4 +1428,76 @@ textarea.auto {
 
 .cherries svg.off path:last-child {
   stroke: var(--line);
+}
+
+/* Lapte și gust */
+
+.milk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.milk .segmented {
+  background: var(--sunken);
+}
+
+.milk .chip {
+  background: var(--paper);
+}
+
+.milk .chip.active {
+  background: var(--ink);
+}
+
+.milk-tag {
+  color: var(--ink-2);
+}
+
+.flavor-chips {
+  padding-bottom: 4px;
+}
+
+.flavor-chips .chip {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 0.9375rem;
+}
+
+.flavor-chips .chip.active {
+  background: var(--cherry);
+  border-color: var(--cherry);
+  color: var(--on-cherry);
+}
+
+.add-flavor {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.add-flavor input {
+  flex: 1;
+  min-width: 0;
+}
+
+.brew-verdict,
+.h-verdict {
+  flex-wrap: wrap;
+}
+
+.flavor {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: var(--r-sm);
+  color: var(--cherry);
+  background: var(--cherry-soft);
+}
+
+.h-milk {
+  grid-column: 2;
 }

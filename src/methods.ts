@@ -1,4 +1,4 @@
-import type { Brew, MethodDefaults, MethodType } from './types';
+import type { Brew, MethodDefaults, MethodType, Milk } from './types';
 
 export interface MethodInfo {
   label: string;
@@ -8,6 +8,7 @@ export interface MethodInfo {
   timeLabel: string;
   defaults: MethodDefaults;
   grindHint: string;
+  milk?: boolean; // arată opțiunea de lapte
 }
 
 export const METHOD_INFO: Record<MethodType, MethodInfo> = {
@@ -19,6 +20,7 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
     timeLabel: 'Timp extracție',
     defaults: { dose: 18, yield: 36, time: 28, temp: 93 },
     grindHint: 'fin',
+    milk: true,
   },
   v60: {
     label: 'V60',
@@ -97,3 +99,27 @@ export function dialInHint(taste: number | null, type: MethodType): string | nul
   const coarser = type === 'espresso' ? 'râșnește mai grosier sau oprește extracția mai devreme' : 'râșnește mai grosier sau scurtează timpul';
   return taste < 0 ? `Sub-extras: data viitoare ${finer}.` : `Supra-extras: data viitoare ${coarser}.`;
 }
+
+/** Băuturi cu lapte și cantitatea obișnuită de lapte (ml), folosită ca propunere. */
+export const MILK_DRINKS = [
+  { name: 'Macchiato', ml: 20 },
+  { name: 'Cortado', ml: 60 },
+  { name: 'Flat white', ml: 120 },
+  { name: 'Cappuccino', ml: 150 },
+  { name: 'Latte', ml: 220 },
+] as const;
+
+export const MILK_TYPES = ['Vacă', 'Ovăz', 'Migdale', 'Soia', 'Cocos', 'Fără lactoză'] as const;
+
+export function milkLabel(m: Milk | null | undefined): string {
+  if (!m) return '';
+  const what = [m.drink, m.type && `lapte de ${m.type.toLowerCase()}`.replace('lapte de fără lactoză', 'lapte fără lactoză')].filter(Boolean).join(' cu ');
+  const label = what ? what.charAt(0).toUpperCase() + what.slice(1) : 'Cu lapte';
+  return [label, m.amount ? `${m.amount} ml` : ''].filter(Boolean).join(', ');
+}
+
+/** Descriptori de gust, pornind de la roata de arome. */
+export const FLAVORS = [
+  'Dulce', 'Fructat', 'Citric', 'Fructe de pădure', 'Floral', 'Ciocolată', 'Caramel',
+  'Nucă', 'Condimentat', 'Ierbos', 'Pământos', 'Prăjit', 'Cremos', 'Astringent',
+] as const;

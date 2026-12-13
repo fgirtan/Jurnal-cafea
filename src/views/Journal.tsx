@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useData } from '../db';
 import { Cherries, Chip, Empty, PageHeader, Recipe } from '../components';
 import { clock, coffeeTitle, dayKey, dayLabel } from '../util';
-import { tasteLabel } from '../methods';
+import { milkLabel, tasteLabel } from '../methods';
 import type { Brew } from '../types';
 
 export function Journal() {
@@ -92,12 +92,14 @@ export function Journal() {
                         <div class="brew-meta">
                           <span class="method-name">{method?.name ?? 'Metodă ștearsă'}</span>
                           {grinder && <span>{grinder.name}</span>}
+                          {b.milk && <span class="milk-tag">{milkLabel(b.milk)}</span>}
                         </div>
                         <Recipe brew={b} method={method} grinderLabel={grinder?.name} />
-                        {(b.rating > 0 || b.taste != null) && (
+                        {(b.rating > 0 || b.taste != null || (b.flavors?.length ?? 0) > 0) && (
                           <div class="brew-verdict">
                             <Cherries value={b.rating} />
                             {b.taste != null && <span class={`taste t${b.taste}`}>{tasteLabel(b.taste)}</span>}
+                            {b.flavors?.map((f) => <span key={f} class="flavor">{f}</span>)}
                           </div>
                         )}
                         {b.notes && <p class="brew-notes">{b.notes}</p>}

@@ -2,7 +2,7 @@ import { deleteCoffee, saveCoffee, useData } from '../db';
 import { Cherries, Empty, Icon, PageHeader, ProcessTag, Recipe } from '../components';
 import { go } from '../router';
 import { daysSince, formatIsoDate, shortDate } from '../util';
-import { tasteLabel } from '../methods';
+import { milkLabel, tasteLabel } from '../methods';
 import type { Brew } from '../types';
 
 /** Cea mai bună rețetă: nota cea mai mare, la egalitate cea mai recentă. */
@@ -64,7 +64,9 @@ export function CoffeeDetail({ id }: { id: string }) {
           <span class="h-verdict">
             <Cherries value={b.rating} />
             {b.taste != null && b.taste !== 0 && <span class={`taste t${b.taste}`}>{tasteLabel(b.taste)}</span>}
+            {b.flavors?.map((f) => <span key={f} class="flavor">{f}</span>)}
           </span>
+          {b.milk && <span class="h-milk small muted">{milkLabel(b.milk)}</span>}
         </a>
       </li>
     );
@@ -128,6 +130,7 @@ export function CoffeeDetail({ id }: { id: string }) {
                 </div>
                 <Recipe brew={best} method={method} grinderLabel={grinder?.name} />
                 {grinder && <p class="small muted">{grinder.name}{best.temp ? `, ${best.temp} °C` : ''}</p>}
+                {best.milk && <p class="small muted">{milkLabel(best.milk)}</p>}
               </div>
             )}
             <a class="btn ghost small" href={`#/brew/new?coffee=${coffee.id}&method=${method.id}&from=${(best ?? items[0]).id}`}>

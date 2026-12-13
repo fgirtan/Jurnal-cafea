@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import type { Brew, Method } from './types';
 import { METHOD_INFO, ratio } from './methods';
-import { fmtNum, formatTime } from './util';
+import { fmtNum, formatTime, parseTime } from './util';
 import { back } from './router';
 
 type IconName = 'journal' | 'bag' | 'grinder' | 'settings' | 'plus' | 'camera' | 'image' | 'back' | 'edit' | 'trash' | 'repeat' | 'check';
@@ -197,4 +198,49 @@ export function ProcessTag({ process }: { process: string }) {
   if (!process) return null;
   const tone = PROCESS_TONE.find(([re]) => re.test(process))?.[1] ?? 'other';
   return <span class={`process ${tone}`}>{process}</span>;
+}
+
+/** Durată în două căsuțe, minute și secunde, ca să meargă cu tastatura numerică (fără „:").
+ *  `value` și `onChange` folosesc secunde ca text ("150"); se acceptă și "2:30" la intrare. */
+export function DurationInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const split = (v: string): [string, string] => {
+    const t = parseTime(v);
+    if (t == null) return ['', ''];
+    const m = Math.floor(t / 60);
+    return [m ? String(m) : '', String(t % 60)];
+  };
+  const [[min, sec], setParts] = useState<[string, string]>(() => split(value));
+  const total = (m: string, s: string): number | null => {
+    if (m.trim() === '' && s.trim() === '') return null;
+    return (Number(m) || 0) * 60 + (Number(s) || 0);
+  };
+
+  // Valoarea se poate schimba din afară (cronometru, „Folosește", altă metodă).
+  useEffect(() => {
+    if (parseTime(value) !== total(min, sec)) setParts(split(value));
+  }, [value]);
+
+  const update = (m: string, s: string) => {
+    const clean = (x: string) => x.replace(/\D/g, '').slice(0, 3);
+    const [cm, cs] = [clean(m), clean(s)];
+    setParts([cm, cs]);
+    const t = total(cm, cs);
+    onChange(t == null ? '' : String(t));
+  };
+
+  return (
+    <div class="duration" role="group" aria-label="Durată">
+      <label>
+        <input type="text" inputMode="numeric" pattern="[0-9]*" value={min} placeholder="0" aria-label="Minute"
+          onInput={(e) => update((e.target as HTMLInputElement).value, sec)} />
+        <span>min</span>
+      </label>
+      <label>
+        <input type="text" inputMode="numeric" pattern="[0-9]*" value={sec} placeholder="0" aria-label="Secunde"
+          onInput={(e) => update(min, (e.target as HTMLInputElement).value)}
+          onBlur={() => Number(sec) >= 60 && setParts(split(String(total(min, sec))))} />
+        <span>s</span>
+      </label>
+    </div>
+  );
 }
