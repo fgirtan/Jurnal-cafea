@@ -80,7 +80,12 @@ await page.click('.timer button:has-text("Cronometru")');
 await page.waitForSelector('.guide-now');
 check('acum: bloom', (await page.textContent('.guide-step'))?.includes('Bloom: toarnă 60 g'), await page.textContent('.guide-step'));
 check('urmează: în 45 s', (await page.textContent('.guide-next'))?.includes('în 45 s') && (await page.textContent('.guide-next'))?.includes('Toarnă până la 120 g'), await page.textContent('.guide-next'));
+// Lumina se cere imediat după pornire (după desenare); pe un calculator lent, cu o clipă mai târziu.
 let c = await counts();
+for (let i = 0; i < 30 && !c.wake; i++) {
+  await new Promise((r) => setTimeout(r, 100));
+  c = await counts();
+}
 check('ecranul rămâne aprins', c.wake === 1, JSON.stringify(c));
 check('fără semnal la pornire', c.vib === 0 && c.beep === 0, JSON.stringify(c));
 
