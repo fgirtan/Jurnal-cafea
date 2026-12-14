@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { deleteBrew, getState, saveBrew, saveMethod, useData } from '../db';
 import { Cherries, Chip, Empty, Field, Icon, PageHeader, Recipe, Stepper } from '../components';
+import { dialOf } from '../dial';
+import { DialTape } from './brew/DialTape';
 import { back, go } from '../router';
 import { FLAVORS, methodInfo, MILK_DRINKS, TASTE, dialInHint, sameBasket } from '../methods';
 import type { Brew, NextTime, Recipe as OwnRecipe } from '../types';
@@ -202,6 +204,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   const last = combo[0];
   const best = bestBrew(combo);
   const grinder = grinders.find((g) => g.id === v.grinderId);
+  const dial = dialOf(grinder);
 
   const lastPlan = !existing && last?.next ? cleanNext(last.next) : null;
   const planNow = plan?.key === last?.id ? plan : null;
@@ -449,9 +452,18 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
               ))}
             </select>
           </Field>
-          <Field label="Grad de râșnire" hint={grinder?.scale || info.grindHint} wide>
-            <Stepper label="gradul de râșnire" value={v.grind} onInput={upd('grind')} step={grinder?.step ?? 1} inputMode="decimal" />
-          </Field>
+          {dial ? (
+            // Nu e <label>: o atingere pe cadran ar muta altfel focusul în căsuța de text.
+            <div class="field wide">
+              <span class="field-label">Grad de râșnire<span class="field-hint">trage cadranul ca pe butonul râșniței</span></span>
+              <DialTape value={v.grind} onInput={upd('grind')} dial={dial} higherIsFiner={grinder?.higherIsFiner} />
+              <Stepper label="gradul de râșnire" value={v.grind} onInput={upd('grind')} step={grinder?.step ?? 1} inputMode="decimal" wrap={dial.count} />
+            </div>
+          ) : (
+            <Field label="Grad de râșnire" hint={grinder?.scale || info.grindHint} wide>
+              <Stepper label="gradul de râșnire" value={v.grind} onInput={upd('grind')} step={grinder?.step ?? 1} inputMode="decimal" />
+            </Field>
+          )}
           <Field label="Doză" hint="g cafea">
             <Stepper label="doza" value={v.dose} onInput={upd('dose')} step={0.5} unit="g" />
           </Field>

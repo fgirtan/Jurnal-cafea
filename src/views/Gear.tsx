@@ -4,7 +4,8 @@ import { DurationInput, Empty, Field, Icon, PageHeader } from '../components';
 import { go } from '../router';
 import { BUILTIN_METHODS, METHOD_INFO, OPTIONAL_METHODS, methodInfo, sameBasket } from '../methods';
 import { CareSummary } from './Care';
-import type { Grinder, GrinderType, Method, MethodType } from '../types';
+import type { Dial, Grinder, GrinderType, Method, MethodType } from '../types';
+import { MIGNON_DIAL, dialOf } from '../dial';
 import { deNum, fmtNum, formatTime, num, parseTime, uid } from '../util';
 
 export function Gear() {
@@ -148,6 +149,12 @@ export function GrinderForm({ id }: { id?: string }) {
   const [scale, setScale] = useState(existing?.scale ?? '');
   const [step, setStep] = useState(String(existing?.step ?? 1));
   const [higherIsFiner, setHigherIsFiner] = useState(existing?.higherIsFiner ?? false);
+  // Cadranul: ales aici, altfel după nume (o Mignon îl are pe al ei).
+  const [dialChoice, setDialChoice] = useState<boolean | null>(existing?.dial === undefined ? null : Boolean(existing.dial));
+  const preset = dialOf(existing) ?? MIGNON_DIAL;
+  const [count, setCount] = useState(String(preset.count));
+  const [ticks, setTicks] = useState(String(preset.divisions - 1));
+  const dialOn = dialChoice ?? /mignon/i.test(name);
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [error, setError] = useState('');
 
@@ -157,6 +164,14 @@ export function GrinderForm({ id }: { id?: string }) {
   const save = async (e: Event) => {
     e.preventDefault();
     if (!name.trim()) return setError('Scrie numele râșniței.');
+    let dial: Dial | null = null;
+    if (dialOn) {
+      const c = Number(count.trim());
+      const t = Number(ticks.trim());
+      if (!Number.isInteger(c) || c < 2 || c > 100) return setError('Pe cadran pot fi între 2 și 100 de numere.');
+      if (!Number.isInteger(t) || t < 0 || t > 19) return setError('Între două numere pot fi cel mult 19 liniuțe.');
+      dial = { count: c, divisions: t + 1 };
+    }
     const g: Grinder = {
       ...latest(),
       id: existing?.id ?? uid(),
@@ -165,6 +180,7 @@ export function GrinderForm({ id }: { id?: string }) {
       scale: scale.trim(),
       step: num(step) || 1,
       higherIsFiner,
+      dial,
       notes: notes.trim(),
       createdAt: existing?.createdAt ?? Date.now(),
     };
@@ -212,6 +228,26 @@ export function GrinderForm({ id }: { id?: string }) {
           <Field label="Pas la +/−">
             <input inputMode="decimal" value={step} onInput={(e) => setStep((e.target as HTMLInputElement).value)} />
           </Field>
+          <div class="field wide">
+            <span class="field-label">Cadran<span class="field-hint">gradul se alege trăgând gradația butonului, ca la Eureka Mignon</span></span>
+            <div class="segmented" role="radiogroup" aria-label="Cadran">
+              {[false, true].map((on) => (
+                <button key={String(on)} type="button" role="radio" aria-checked={dialOn === on} class={dialOn === on ? 'active' : ''} onClick={() => setDialChoice(on)}>
+                  {on ? 'Cu cadran gradat' : 'Doar numărul'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {dialOn && (
+            <>
+              <Field label="Numere pe cadran" hint={Number(count) >= 2 ? `de la 0 la ${Number(count) - 1}` : 'de la 0'}>
+                <input inputMode="numeric" value={count} onInput={(e) => setCount((e.target as HTMLInputElement).value)} />
+              </Field>
+              <Field label="Liniuțe între numere" hint={Number(ticks) >= 0 && ticks.trim() ? `pas de ${String(Math.round(100 / (Number(ticks) + 1)) / 100).replace('.', ',')}` : undefined}>
+                <input inputMode="numeric" value={ticks} onInput={(e) => setTicks((e.target as HTMLInputElement).value)} />
+              </Field>
+            </>
+          )}
           <div class="field wide">
             <span class="field-label">Un număr mai mare înseamnă<span class="field-hint">ca „Mai fin” de la „Data viitoare” să meargă în direcția bună</span></span>
             <div class="segmented" role="radiogroup" aria-label="Un număr mai mare înseamnă">

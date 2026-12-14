@@ -1,5 +1,6 @@
 import type { Grinder, MethodType, NextTime } from './types';
 import { fmtNum, num } from './util';
+import { dialOf, wrapDial } from './dial';
 
 /** Cât înseamnă o atingere pe fiecare buton din „Data viitoare”. */
 export const nextSteps = (type: MethodType) => ({
@@ -54,14 +55,16 @@ const str = (n: number) => String(Math.max(0, Math.round(n * 100) / 100));
 export function applyNext<V extends Tweakable>(v: V, n: NextTime, type: MethodType, water: boolean, grinder?: Grinder): { values: V; skipped: string[] } {
   const out = { ...v };
   const skipped: string[] = [];
-  const bump = (key: keyof Tweakable, delta: number | undefined, what: string) => {
+  const bump = (key: keyof Tweakable, delta: number | undefined, what: string, fix = (x: number) => x) => {
     if (!delta) return;
     const rec = out as Record<keyof Tweakable, string | undefined>;
     const cur = num(rec[key] ?? '');
     if (cur == null) skipped.push(what);
-    else rec[key] = str(cur + delta);
+    else rec[key] = str(fix(cur + delta));
   };
-  if (n.grind) bump('grind', n.grind * (grinder?.step || 1) * (grinder?.higherIsFiner ? -1 : 1), 'râșnirea');
+  // Pe un cadran, sub 0 se continuă de la capătul celălalt.
+  const dial = dialOf(grinder);
+  if (n.grind) bump('grind', n.grind * (grinder?.step || 1) * (grinder?.higherIsFiner ? -1 : 1), 'râșnirea', dial ? (x) => wrapDial(x, dial) : undefined);
   bump('dose', n.dose, 'doza');
   bump(type !== 'espresso' && water ? 'water' : 'yield', n.out, type === 'espresso' ? 'yield-ul' : 'apa');
   bump('temp', n.temp, 'temperatura');

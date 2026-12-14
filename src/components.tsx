@@ -137,11 +137,13 @@ export function Field({ label, hint, children, wide }: { label: string; hint?: s
 
 /** Câmp numeric cu butoane − / + mari, bune pentru o mână ocupată. */
 export function Stepper({
-  value, onInput, step = 1, unit, inputMode = 'decimal', label, placeholder,
+  value, onInput, step = 1, unit, inputMode = 'decimal', label, placeholder, wrap,
 }: {
   value: string;
   onInput: (v: string) => void;
   step?: number;
+  /** Pe un cadran care se rotește: după wrap − pas vine iar 0. */
+  wrap?: number;
   unit?: string;
   inputMode?: 'decimal' | 'numeric' | 'text';
   label: string;
@@ -150,7 +152,8 @@ export function Stepper({
   const bump = (dir: 1 | -1) => {
     const n = Number(value.replace(',', '.'));
     const base = value.trim() === '' || Number.isNaN(n) ? Number(placeholder ?? 0) || 0 : n;
-    const next = Math.max(0, Math.round((base + dir * step) * 100) / 100);
+    const raw = base + dir * step;
+    const next = Math.round((wrap ? ((raw % wrap) + wrap) % wrap : Math.max(0, raw)) * 100) / 100;
     onInput(String(next));
   };
   return (

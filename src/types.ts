@@ -22,6 +22,12 @@ export interface Coffee {
   createdAt: number;
 }
 
+/** Cadranul unei râșnițe: numerele de la 0 la count − 1, cu diviziuni între ele, pe o tură completă. */
+export interface Dial {
+  count: number;
+  divisions: number;
+}
+
 export interface Grinder {
   id: string;
   name: string;
@@ -29,6 +35,7 @@ export interface Grinder {
   scale: string; // cum se numesc treptele: clicuri, trepte, rotații
   step: number; // pasul butoanelor +/-
   higherIsFiner?: boolean; // la unele râșnițe numărul mai mare înseamnă mai fin (implicit: mai grosier)
+  dial?: Dial | null; // cadranul gradat (ca la Eureka Mignon); null = fără, lipsă = după nume
   notes: string;
   archived?: number | null; // în arhivă din (ms): nu mai apare la preparate noi, istoricul rămâne
   createdAt: number;

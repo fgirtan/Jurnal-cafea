@@ -1148,6 +1148,83 @@ textarea.auto {
 
 /* Cronometru ghidat: ce faci acum, ce urmează și toți pașii */
 
+/* Cadranul râșniței: gradația butonului, desfăcută într-o bandă care se trage stânga–dreapta.
+   Neagră în ambele teme, ca butonul. */
+.dial {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.dial-dir {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.dial-tape {
+  height: 78px;
+  border-radius: var(--r-md);
+  background: #141817;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dial-tape:active {
+  cursor: grabbing;
+}
+
+.dial-tape:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dial-tape svg {
+  display: block;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+}
+
+.dial-tape line {
+  stroke: #eceee8;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.dial-tape line.major {
+  stroke-width: 2.5;
+}
+
+.dial-tape text {
+  fill: #eceee8;
+  font: 700 15px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
+.dial-tape .dial-mark {
+  fill: #ff8396;
+  stroke: #ff8396;
+}
+
+.dial-tape line.dial-mark {
+  stroke-width: 2;
+  stroke-linecap: butt;
+}
+
+/* Fără grad notat: gradația se vede mai stinsă până o tragi. */
+.dial-tape.unset g {
+  opacity: 0.6;
+}
+
 .timer-block {
   display: grid;
   gap: 10px;
