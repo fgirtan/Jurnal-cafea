@@ -1,10 +1,11 @@
+import type { ComponentChildren } from 'preact';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { Chip, DurationInput, Field, Stepper } from '../../components';
-import { MILK_DRINKS, MILK_TYPES, sameBasket, valveLabel } from '../../methods';
+import { clock, MILK_DRINKS, MILK_TYPES, sameBasket, valveLabel } from '../../methods';
 import { nextSteps, suggestedGrind } from '../../nexttime';
 import type { MethodType, NextTime } from '../../types';
-import { fmtNum } from '../../util';
-import { valveFrom, type Values } from './values';
+import { fmtNum, num, parseTime } from '../../util';
+import { newPour, valveFrom, type PourValues, type Values } from './values';
 
 // Secțiunile formularului de preparat care apar doar la unele metode.
 
@@ -41,26 +42,162 @@ export function PuckFields({ v, upd, options, methodName }: { v: Values; upd: Up
 }
 
 /** V60 Switch: când închizi și când deschizi supapa. */
-export function ValveFields({ v, upd }: { v: Values; upd: Upd }) {
+/** Cât stă la infuzat: de când închizi supapa până o deschizi. Se ține minte ca moment al deschiderii. */
+export const steepOf = (close: string, open: string): string => {
+  const o = parseTime(open);
+  return o == null ? '' : String(Math.max(0, o - (parseTime(close) ?? 0)));
+};
+
+/** Mutând închiderea, imersia rămâne la fel de lungă: se mută și deschiderea. */
+export function moveClose(close: string, open: string, next: string): string {
+  const steep = parseTime(steepOf(close, open));
+  return steep == null ? open : String((parseTime(next) ?? 0) + steep);
+}
+
+export const openAfter = (close: string, steep: string): string => {
+  const t = parseTime(steep);
+  return t == null ? '' : String((parseTime(close) ?? 0) + t);
+};
+
+/** „Închizi la” și „Stă la infuzat”, la preparat și la rețetele tale. */
+export function ValveTiming({ close, open, setClose, setOpen, children }: {
+  close: string;
+  open: string;
+  setClose: (v: string) => void;
+  setOpen: (v: string) => void;
+  children?: ComponentChildren; // între cele două: ce torni cu supapa închisă
+}) {
+  const closeTo = (next: string) => {
+    setOpen(moveClose(close, open, next));
+    setClose(next);
+  };
   return (
-    <div class="valve">
-      <span class="field-label">Supapa<span class="field-hint">lasă gol dacă a stat deschisă tot timpul, ca la V60</span></span>
+    <>
       <div class="field wide">
         <span class="field-label">Închizi la</span>
         <div class="valve-row">
-          <DurationInput label="Închizi supapa la" value={v.valveClose} onChange={upd('valveClose')} />
-          <button type="button" class={`chip${v.valveClose === '0' ? ' active' : ''}`} aria-pressed={v.valveClose === '0'} onClick={() => upd('valveClose')(v.valveClose === '0' ? '' : '0')}>
+          <DurationInput label="Închizi supapa la" value={close} onChange={closeTo} />
+          <button type="button" class={`chip${close === '0' ? ' active' : ''}`} aria-pressed={close === '0'} onClick={() => closeTo(close === '0' ? '' : '0')}>
             De la început
           </button>
         </div>
       </div>
-      <Field label="Deschizi la" wide>
-        <DurationInput label="Deschizi supapa la" value={v.valveOpen} onChange={upd('valveOpen')} />
-      </Field>
-      {valveLabel(valveFrom({ ...v, steepTemp: '' })) && <p class="small valve-sum">{valveLabel(valveFrom({ ...v, steepTemp: '' }))}</p>}
+      {children}
+      <div class="field wide">
+        <span class="field-label">Stă la infuzat<span class="field-hint">de când închizi supapa până o deschizi</span></span>
+        <DurationInput label="Cât stă la infuzat" value={steepOf(close, open)} onChange={(t) => setOpen(openAfter(close, t))} />
+      </div>
+    </>
+  );
+}
+
+/** V60 Switch: când închizi supapa, ce torni cu ea închisă și cât stă la infuzat. */
+export function ValveFields({ v, upd }: { v: Values; upd: Upd }) {
+  const sum = valveLabel(valveFrom({ ...v, steepTemp: '' }));
+  return (
+    <div class="valve">
+      <span class="field-label">Supapa<span class="field-hint">lasă gol dacă a stat deschisă tot timpul, ca la V60</span></span>
+      <ValveTiming close={v.valveClose} open={v.valveOpen} setClose={upd('valveClose')} setOpen={upd('valveOpen')}>
+        <Field label="Apă cu supapa închisă" hint="g, în afară de bloom">
+          <Stepper label="apa turnată cu supapa închisă" value={v.valveWater} onInput={upd('valveWater')} step={10} unit="g" />
+        </Field>
+      </ValveTiming>
+      {sum && <p class="small valve-sum">{sum}</p>}
       <Field label="Temperatura la imersie" hint="°C, dacă torni altă apă (ex. 70 la Kasuya)">
         <Stepper label="temperatura la imersie" value={v.steepTemp} onInput={upd('steepTemp')} step={1} unit="°C" />
       </Field>
+    </div>
+  );
+}
+
+/** V60 și Switch: bloom-ul, apoi fiecare turnare cu pauza dinainte, ca să le poți repeta. */
+export function PourFields({ v, upd, setPours, valve }: {
+  v: Values;
+  upd: Upd;
+  setPours: (f: (ps: PourValues[]) => PourValues[]) => void;
+  valve: boolean;
+}) {
+  const water = num(v.water);
+  const bloomNoted = Boolean(v.bloomWater.trim() || v.bloomTime.trim());
+  // Când începe fiecare turnare (de la pornirea cronometrului) și cât ai turnat până atunci.
+  let at: number | null = bloomNoted ? parseTime(v.bloomTime) : 0;
+  let total = num(v.bloomWater) ?? 0;
+  const rows = v.pours.map((p, i) => {
+    const wait = parseTime(p.wait);
+    if (i > 0) at = at != null && wait != null ? at + wait : null;
+    total += num(p.water) ?? 0;
+    return { at, total };
+  });
+  const immersion = valve ? num(v.valveWater) ?? 0 : 0;
+  const poured = Math.round((total + immersion) * 100) / 100;
+
+  const setPour = (id: string, k: 'water' | 'wait') => (val: string) => setPours((ps) => ps.map((p) => (p.id === id ? { ...p, [k]: val } : p)));
+  const add = () => {
+    const prev = v.pours[v.pours.length - 1];
+    const left = water != null ? water - poured : null;
+    const prevW = num(prev?.water ?? '');
+    // Ca turnarea dinainte, dar nu mai mult decât a rămas din apă.
+    const w = prevW != null ? (left != null && left > 0 && left < prevW ? left : prevW) : left != null && left > 0 ? left : null;
+    setPours((ps) => [...ps, newPour(w == null ? '' : fmtNum(w), ps.length > 1 ? ps[ps.length - 1].wait : '')]);
+  };
+
+  return (
+    <div class="pours">
+      <span class="field-label">Turnări<span class="field-hint">ca să le repeți data viitoare</span></span>
+      <div class="pour">
+        <div class="pour-head">
+          <b>Bloom</b>
+          <span class="small muted">lasă gol dacă n-ai făcut</span>
+        </div>
+        <div class="pour-grid">
+          <Field label="Apă" hint="g">
+            <Stepper label="apa la bloom" value={v.bloomWater} onInput={upd('bloomWater')} step={5} unit="g" />
+          </Field>
+          <div class="field">
+            <span class="field-label">Cât a durat</span>
+            <DurationInput label="Cât a durat bloom-ul" value={v.bloomTime} onChange={upd('bloomTime')} />
+          </div>
+        </div>
+      </div>
+      {v.pours.map((p, i) => {
+        const r = rows[i];
+        const w = num(p.water);
+        return (
+          <div class="pour" key={p.id}>
+            <div class="pour-head">
+              <b>Turnarea {i + 1}</b>
+              {r.at != null && <span class="small muted">la {clock(r.at)}</span>}
+              <button type="button" class="pour-remove" aria-label={`Șterge turnarea ${i + 1}`} onClick={() => setPours((ps) => ps.filter((x) => x.id !== p.id))}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
+            {/* Ca la bloom: apa în stânga, timpul în dreapta. */}
+            <div class="pour-grid">
+              <Field label="Apă" hint={w != null && r.total !== w ? `până la ${fmtNum(r.total)} g` : 'g'}>
+                <Stepper label={`apa la turnarea ${i + 1}`} value={p.water} onInput={setPour(p.id, 'water')} step={5} unit="g" />
+              </Field>
+              {i > 0 && (
+                <div class="field">
+                  <span class="field-label">Pauză<span class="field-hint">de la turnarea {i}</span></span>
+                  <DurationInput label={`Pauza dinainte de turnarea ${i + 1}`} value={p.wait} onChange={setPour(p.id, 'wait')} />
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <button type="button" class="btn ghost small add-pour" onClick={add}>+ Adaugă o turnare</button>
+      {poured > 0 && (
+        <p class={`small pour-total${water != null && poured !== water ? ' off' : ''}`}>
+          <span>
+            Ai turnat {fmtNum(poured)} g{immersion ? ' cu imersia' : ''}
+            {water != null && (poured === water ? ', cât ai la Apă' : `, la Apă ai ${fmtNum(water)} g`)}
+          </span>
+          {poured !== water && (
+            <button type="button" class="link-btn" onClick={() => upd('water')(fmtNum(poured))}>Pune {fmtNum(poured)} g la Apă</button>
+          )}
+        </p>
+      )}
     </div>
   );
 }

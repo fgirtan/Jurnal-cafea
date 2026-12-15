@@ -2873,6 +2873,93 @@ textarea.auto {
   color: var(--washed);
 }
 
+/* V60 și Switch: bloom-ul și turnările */
+
+.pours {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.pour {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.pour-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.pour-head .muted {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pe telefon îngust câmpurile stau unul sub altul, ca să încapă cifrele. */
+.pour-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: end;
+  gap: 10px 12px;
+}
+
+/* Butoane − / + mai înguste: în card, cifrele au nevoie de loc. */
+.pour .stepper > button {
+  width: 38px;
+}
+
+.pour-remove {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-block: -8px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.pour-remove:hover,
+.pour-remove:active {
+  color: var(--ink);
+  background: var(--sunken);
+}
+
+.add-pour {
+  align-self: flex-start;
+}
+
+.pour-total {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-weight: 650;
+  color: var(--washed);
+}
+
+.pour-total.off {
+  color: var(--ink-2);
+}
+
+.valve-note {
+  margin: 0;
+}
+
 /* Ciorna preparatului: ce ai completat a rămas după o închidere a aplicației. */
 .draft-note {
   display: flex;

@@ -1,8 +1,9 @@
 import { getState } from '../../db';
 import { clock } from '../../methods';
-import type { Brew, Method, MethodType, Valve } from '../../types';
-import { fmtNum, formatTime, num, parseTime } from '../../util';
+import type { Brew, Method, MethodType, Pours, Recipe, Valve } from '../../types';
+import { fmtNum, formatTime, num, parseTime, uid } from '../../util';
 import type { BrewRecipe } from '../../recipes';
+import { guideRatio, guideText, poursFromGuide, scaleGuide } from '../../guide';
 
 /** Valorile formularului de preparat, ca text, așa cum sunt în câmpuri. */
 export interface Values {
@@ -22,6 +23,18 @@ export interface Values {
   valveClose: string; // secunde
   valveOpen: string; // secunde
   steepTemp: string;
+  valveWater: string; // g turnate cu supapa închisă
+  bloomWater: string;
+  bloomTime: string; // secunde
+  pours: PourValues[];
+  poursAuto?: boolean; // turnările vin din pașii rețetei și le urmează (apa, doza) până le schimbi tu
+}
+
+/** O turnare, ca text; `id` ține doar rândul pe loc în formular. */
+export interface PourValues {
+  id: string;
+  water: string;
+  wait: string; // secunde de la începutul turnării dinainte
 }
 
 export const s = (n: number | null | undefined) => (n == null ? '' : fmtNum(n));
@@ -33,25 +46,75 @@ export function valuesFrom(b: Brew): Values {
     milkOn: Boolean(b.milk), milkDrink: b.milk?.drink ?? '', milkType: b.milk?.type ?? '', milkAmount: s(b.milk?.amount),
     basket: b.basket ?? '', wdt: b.wdt ?? null,
     ...valveValues(b.valve),
+    ...pourValues(b.pours),
   };
 }
 
-export function valveValues(vl: Valve | null | undefined): Pick<Values, 'valveClose' | 'valveOpen' | 'steepTemp'> {
-  return { valveClose: timeStr(vl?.close), valveOpen: timeStr(vl?.open), steepTemp: s(vl?.temp) };
+type ValveKeys = 'valveClose' | 'valveOpen' | 'steepTemp' | 'valveWater';
+type PourKeys = 'bloomWater' | 'bloomTime' | 'pours';
+
+export function valveValues(vl: Valve | null | undefined): Pick<Values, ValveKeys> {
+  return { valveClose: timeStr(vl?.close), valveOpen: timeStr(vl?.open), steepTemp: s(vl?.temp), valveWater: s(vl?.water) };
 }
 
 /** Supapa din formular; null dacă n-ai notat nimic (a stat deschisă, ca la V60). */
-export function valveFrom(v: Values): Valve | null {
+export function valveFrom(v: Pick<Values, ValveKeys>): Valve | null {
   const close = parseTime(v.valveClose);
   const open = parseTime(v.valveOpen);
   const temp = num(v.steepTemp);
-  return close == null && open == null && temp == null ? null : { close, open, temp };
+  const water = num(v.valveWater);
+  if (close == null && open == null && temp == null && water == null) return null;
+  return { close, open, temp, ...(water != null ? { water } : {}) };
 }
+
+export const newPour = (water = '', wait = ''): PourValues => ({ id: uid(), water, wait });
+
+export function pourValues(p: Pours | null | undefined): Pick<Values, PourKeys> {
+  return {
+    bloomWater: s(p?.bloom?.water),
+    bloomTime: timeStr(p?.bloom?.time),
+    pours: (p?.pours ?? []).map((x) => newPour(s(x.water), timeStr(x.wait))),
+  };
+}
+
+/** Bloom-ul și turnările din formular; null dacă n-ai notat nimic. Rândurile goale nu se păstrează. */
+export function poursFrom(v: Pick<Values, PourKeys>): Pours | null {
+  const bw = num(v.bloomWater);
+  const bt = parseTime(v.bloomTime);
+  const bloom = bw == null && bt == null ? null : { water: bw, time: bt };
+  const pours = v.pours
+    .map((p) => ({ water: num(p.water), wait: parseTime(p.wait) }))
+    .filter((p) => p.water != null || p.wait != null)
+    .map((p, i) => (i === 0 ? { ...p, wait: null } : p));
+  return bloom || pours.length ? { bloom, pours } : null;
+}
+
+/** O ciornă de dinainte de turnări nu are câmpurile lor. */
+export function withPourDefaults(v: Values): Values {
+  const o: Partial<Values> = v;
+  return { ...v, valveWater: o.valveWater ?? '', bloomWater: o.bloomWater ?? '', bloomTime: o.bloomTime ?? '', pours: o.pours ?? [] };
+}
+
+/**
+ * Turnările din pașii rețetei, pentru apa și doza din formular; null dacă rețeta n-are pași cu grame
+ * (atunci rămân cele de acum).
+ */
+export function recipePours(v: Values, r: Recipe): Pick<Values, PourKeys | 'valveWater' | 'poursAuto'> | null {
+  const g = guideText(r);
+  const got = g ? poursFromGuide({ ...r, guide: scaleGuide(g, guideRatio(r, v.water, v.dose)) }) : null;
+  if (!got) return null;
+  const valveWater = got.valveWater != null ? s(got.valveWater) : s(r.valve?.water) || (r.valve === undefined ? v.valveWater : '');
+  return { ...pourValues(got.pours), valveWater, poursAuto: true };
+}
+
+/** Aceleași turnări (fără id-urile rândurilor)? */
+export const samePours = (a: Pick<Values, PourKeys | 'valveWater'>, b: Pick<Values, PourKeys | 'valveWater'>) =>
+  JSON.stringify([poursFrom(a), num(a.valveWater)]) === JSON.stringify([poursFrom(b), num(b.valveWater)]);
 
 /** Valorile rețetei peste cele propuse. La cele incluse râșnița și gradul rămân ale tale; la ale tale vin din rețetă. */
 export function withRecipe(v: Values, r: BrewRecipe): Values {
   const ownGrinder = r.grinderId && getState().grinders.some((g) => g.id === r.grinderId && !g.archived);
-  return {
+  const out: Values = {
     ...v,
     ...(ownGrinder ? { grinderId: r.grinderId!, grind: r.grindSetting ?? v.grind } : {}),
     dose: s(r.dose),
@@ -61,6 +124,7 @@ export function withRecipe(v: Values, r: BrewRecipe): Values {
     time: r.time === undefined ? v.time : timeStr(r.time),
     ...(r.valve === undefined ? {} : valveValues(r.valve)),
   };
+  return { ...out, ...recipePours(out, r) };
 }
 
 export const joinRo = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} și ${xs[xs.length - 1]}`);
@@ -117,7 +181,8 @@ export function suggestedValues(coffeeId: string, method: Method | undefined): V
     // Filtrul și WDT rămân de obicei aceleași de la o cafea la alta.
     basket: sameMethod?.basket ?? '',
     wdt: sameMethod?.wdt ?? null,
-    // Felul în care folosești supapa e de obicei același de la o cafea la alta.
+    // Felul în care folosești supapa și în care torni e de obicei același de la o cafea la alta.
     ...valveValues(sameMethod?.valve),
+    ...pourValues(sameMethod?.pours),
   };
 }

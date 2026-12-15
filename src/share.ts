@@ -2,7 +2,7 @@ import type { Brew, Coffee, Grinder, Method, MethodType, Recipe, Valve } from '.
 import { appUrl } from './supabase';
 import { METHOD_INFO, methodInfo } from './methods';
 import { findRecipe, grindText, recipeFacts } from './recipes';
-import { guideRatio, guideText, parseGuide, scaleGuide } from './guide';
+import { guideRatio, guideText, parseGuide, poursFromGuide, poursGuideText, scaleGuide } from './guide';
 import { coffeeTitle, fmtNum } from './util';
 
 /**
@@ -89,6 +89,8 @@ export function unpackRecipe(code: string | null): { type: MethodType; recipe: R
   else if (p.v && typeof p.v === 'object') {
     const v = p.v as Record<string, unknown>;
     r.valve = { close: optNum(v.close, 0, 24 * 3600) ?? null, open: optNum(v.open, 0, 24 * 3600) ?? null, temp: optNum(v.temp, 0, 100) ?? null };
+    const w = numIn(v.water, 1, 5000);
+    if (w != null) r.valve.water = w;
   }
   const ot = str(p.ot, 80);
   if (ot) r.outText = ot;
@@ -146,7 +148,14 @@ export function recipeFromBrew(b: Brew, coffee: Coffee | undefined, method: Meth
   };
   if (b.water != null) r.water = b.water;
   if (b.yield != null) r.yield = b.yield;
-  if (g) r.guide = scaleGuide(g, guideRatio(base!, b.water == null ? '' : fmtNum(b.water), fmtNum(b.dose)));
-  if (methodInfo(method.type).valve) r.valve = b.valve ?? null;
+  const info = methodInfo(method.type);
+  const scaled = g ? scaleGuide(g, guideRatio(base!, b.water == null ? '' : fmtNum(b.water), fmtNum(b.dose))) : '';
+  // Turnările notate sunt ce ai făcut de fapt. Dacă sunt chiar cele din rețetă, pașii ei spun mai mult (swirl, amestecat).
+  const asRecipe = scaled ? poursFromGuide({ ...base!, guide: scaled }) : null;
+  const same = asRecipe && JSON.stringify(asRecipe.pours) === JSON.stringify(b.pours ?? null);
+  const poured = info.pours && !same ? poursGuideText(b.pours, info.valve ? b.valve : null) : '';
+  if (poured) r.guide = poured;
+  else if (scaled) r.guide = scaled;
+  if (info.valve) r.valve = b.valve ?? null;
   return r;
 }

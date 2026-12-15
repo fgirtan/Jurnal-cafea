@@ -142,9 +142,8 @@ await pickRecipe('Tetsu Kasuya, hibrid');
 rows = await listRows();
 check('Kasuya: închide supapa la 1:15, înainte de turnare', rows.some((r) => r === '1:15Închide supapa (apa pentru imersie la 70°C) · Toarnă 160 g, până la 280 g'), JSON.stringify(rows));
 check('Kasuya: deschide la 1:45', rows.includes('1:45Deschide supapa'), JSON.stringify(rows));
-// mut deschiderea la 2:00: ghidul urmează câmpul
-await page.fill('.duration[aria-label="Deschizi supapa la"] input[aria-label="Minute"]', '2');
-await page.fill('.duration[aria-label="Deschizi supapa la"] input[aria-label="Secunde"]', '0');
+// imersie de 45 s: deschizi la 2:00, ghidul urmează câmpul
+await page.fill('.duration[aria-label="Cât stă la infuzat"] input[aria-label="Secunde"]', '45');
 await page.waitForTimeout(50);
 rows = await listRows();
 check('supapa urmează câmpul (2:00)', rows.includes('2:00Deschide supapa') && !rows.includes('1:45Deschide supapa'), JSON.stringify(rows));

@@ -107,6 +107,18 @@ export interface Valve {
   close: number | null; // 0 = închisă de la început; null = nenotat (dacă e notată deschiderea, înseamnă tot 0)
   open: number | null;
   temp?: number | null; // °C, apa turnată pentru imersie, dacă e alta decât la început
+  water?: number | null; // g turnate cu supapa închisă, în afară de bloom
+}
+
+/** Cum ai turnat la V60 și Switch: bloom-ul, apoi fiecare turnare. */
+export interface Pours {
+  bloom: { water: number | null; time: number | null } | null; // time: cât a durat bloom-ul, până la prima turnare (s)
+  pours: Pour[];
+}
+
+export interface Pour {
+  water: number | null; // g turnate acum
+  wait: number | null; // s de la începutul turnării dinainte (la prima: null, contează bloom-ul)
 }
 
 /** Ce schimbi data viitoare, față de preparatul ăsta. */
@@ -145,6 +157,7 @@ export interface Brew {
   basket?: string; // doar la espresso: filtrul (sita) din portafiltru
   wdt?: boolean | null; // doar la espresso: ai folosit WDT (null = nenotat)
   valve?: Valve | null; // doar la V60 Switch: când ai închis și deschis supapa
+  pours?: Pours | null; // doar la V60 și Switch: bloom-ul și turnările
   recipe?: string | null; // id-ul rețetei de pornire (inclusă sau a ta)
   next?: NextTime | null; // ce ți-ai propus să schimbi data viitoare
   notes: string;

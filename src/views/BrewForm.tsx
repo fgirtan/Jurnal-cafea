@@ -12,8 +12,8 @@ import { bestBrew } from './CoffeeDetail';
 import { RecipeCard, RecipeSheet } from './Recipes';
 import { allRecipesFor, findRecipe, grindText, isOwnRecipe, ownerOf, recipeType, type BrewRecipe } from '../recipes';
 import { applyNext, cleanNext, nextLabels } from '../nexttime';
-import { joinRo, recipeChanges, suggestedValues, valuesFrom, valveFrom, withRecipe, type Values } from './brew/values';
-import { MilkFields, NextTimeField, PuckFields, ValveFields } from './brew/fields';
+import { joinRo, poursFrom, recipeChanges, recipePours, samePours, suggestedValues, valuesFrom, valveFrom, withPourDefaults, withRecipe, type PourValues, type Values } from './brew/values';
+import { MilkFields, NextTimeField, PourFields, PuckFields, ValveFields } from './brew/fields';
 import { Timer } from './brew/Timer';
 import { guideRatio, guideSteps, guideText, scaleGuide } from '../guide';
 import { ageText, bagState, leftText, roastAge } from '../stats';
@@ -86,7 +86,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   const fromBrew = query.get('from') ? brews.find((b) => b.id === query.get('from')) : undefined;
   const queryRecipe = findRecipe(query.get('recipe'));
   const [v, setV] = useState<Values>(() => {
-    if (d) return d.v;
+    if (d) return withPourDefaults(d.v);
     if (existing) return valuesFrom(existing);
     const base = fromBrew ? valuesFrom(fromBrew) : suggestedValues(coffeeId, methods.find((m) => m.id === methodId));
     return queryRecipe ? withRecipe(base, queryRecipe) : base;
@@ -147,9 +147,14 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
     setRecipeSteps(recipe?.steps ?? '');
   }, [recipeId]);
 
+  // Când schimbi tu bloom-ul, o turnare sau apa de imersie, turnările nu mai urmează rețeta.
   const upd = (k: keyof Values) => (val: string | boolean | null) => {
     touched.current = true;
-    setV((x) => ({ ...x, [k]: val }));
+    setV((x) => ({ ...x, [k]: val, ...(k === 'bloomWater' || k === 'bloomTime' || k === 'valveWater' ? { poursAuto: false } : {}) }));
+  };
+  const setPours = (f: (ps: PourValues[]) => PourValues[]) => {
+    touched.current = true;
+    setV((x) => ({ ...x, pours: f(x.pours), poursAuto: false }));
   };
 
   // Alegerea băuturii propune cantitatea obișnuită de lapte, dacă nu ai scris tu alta.
@@ -186,6 +191,13 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   useEffect(() => {
     if (!touched.current) setV(suggestedValues(coffeeId, method));
   }, [coffeeId, methodId]);
+
+  // Turnările luate din rețetă țin pasul cu apa și doza, până le schimbi tu.
+  useLayoutEffect(() => {
+    if (!v.poursAuto || !recipe) return;
+    const got = recipePours(v, recipe);
+    if (got && !samePours(got, v)) setV((x) => ({ ...x, ...got }));
+  }, [v.water, v.dose, recipeId, v.poursAuto]);
 
   // O rețetă de V60 nu mai are sens dacă treci pe espresso.
   useEffect(() => {
@@ -232,6 +244,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
   const steps = guideSteps({
     recipe, type, valve: Boolean(info.valve), water: info.water ? v.water : '', dose: v.dose, out: v.yield, time: v.time,
     valveClose: v.valveClose, valveOpen: v.valveOpen, steepTemp: v.steepTemp,
+    pours: info.pours ? poursFrom(v) : null, valveWater: v.valveWater,
   });
 
   if (coffees.length === 0) {
@@ -255,7 +268,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
     if (v.time.trim() && t == null) return setError('Timpul nu e valid. Completează minutele și secundele.');
     const valve = info.valve ? valveFrom(v) : null;
     if (valve?.close != null && valve.open != null && valve.open <= valve.close) {
-      return setError('Supapa se deschide după ce o închizi: verifică cele două momente.');
+      return setError('Supapa se deschide după ce o închizi: verifică cât stă la infuzat.');
     }
     // Rețeta ta: o actualizezi pe cea după care ai preparat sau faci una nouă, pe metoda asta.
     let mine: OwnRecipe | null = null;
@@ -301,6 +314,7 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
       basket: info.puck ? v.basket.trim() : '',
       wdt: info.puck ? v.wdt : null,
       valve,
+      pours: info.pours ? poursFrom(v) : null,
       recipe: mine?.id ?? recipeId,
       next: cleanNext(next),
       notes: notes.trim(),
@@ -485,6 +499,8 @@ function BrewFormInner({ id, query, restart }: { id?: string; query: URLSearchPa
         </div>
 
         {info.puck && <PuckFields v={v} upd={upd} options={basketOptions} methodName={method?.name} />}
+
+        {info.pours && <PourFields v={v} upd={upd} setPours={setPours} valve={Boolean(info.valve)} />}
 
         {info.valve && <ValveFields v={v} upd={upd} />}
 

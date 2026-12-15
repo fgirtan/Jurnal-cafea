@@ -2,7 +2,7 @@ import { deleteCoffee, saveCoffee, useData } from '../db';
 import { Cherries, Empty, Icon, PageHeader, ProcessTag, Recipe } from '../components';
 import { go } from '../router';
 import { daysSince, deNum, formatIsoDate, shortDate } from '../util';
-import { milkLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
+import { milkLabel, poursLabel, puckLabel, tasteLabel, valveLabel } from '../methods';
 import type { Brew } from '../types';
 import { ageText, bagGrams, ratingByAge, roastAge } from '../stats';
 import { BagCard } from './coffee/Bag';
@@ -66,7 +66,7 @@ export function CoffeeDetail({ id }: { id: string }) {
     const method = methods.find((m) => m.id === b.methodId);
     const grinder = grinders.find((g) => g.id === b.grinderId);
     const age = roastAge(coffee.roastDate, b.date);
-    const extra = [age != null ? ageText(age) : '', puckLabel(b), valveLabel(b.valve), milkLabel(b.milk)].filter(Boolean);
+    const extra = [age != null ? ageText(age) : '', puckLabel(b), poursLabel(b.pours), valveLabel(b.valve), milkLabel(b.milk)].filter(Boolean);
     return (
       <li key={b.id}>
         <a class="history-row" href={`#/brew/${b.id}`}>

@@ -9,6 +9,7 @@ import type { MethodType, Recipe, Valve } from '../types';
 import { deNum, fmtNum, num, parseTime, uid } from '../util';
 import { guideRatio, guideText, parseGuide, scaleGuide } from '../guide';
 import { shareRecipe } from '../share';
+import { ValveTiming } from './brew/fields';
 
 const INTRO = 'Puncte de plecare. Râșnițele diferă, așa că gradul de râșnire îl alegi tu după descriere, apoi îl reglezi după gust.';
 
@@ -220,8 +221,10 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
     const close = parseTime(valveClose);
     const open = parseTime(valveOpen);
     const st = num(steepTemp);
-    if (close != null && open != null && open <= close) return setError('Supapa se deschide după ce o închizi: verifică cele două momente.');
-    const valve: Valve | null = close == null && open == null && st == null ? null : { close, open, temp: st };
+    if (close != null && open != null && open <= close) return setError('Supapa se deschide după ce o închizi: verifică cât stă la infuzat.');
+    // Apa pentru imersie nu se scrie aici: rămâne cea din rețeta de la care ai pornit.
+    const vw = src?.valve?.water;
+    const valve: Valve | null = close == null && open == null && st == null ? null : { close, open, temp: st, ...(vw != null ? { water: vw } : {}) };
     const g = guide.trim();
     const noTime = g.split('\n').map((l) => l.trim()).filter((l) => l && parseGuide(l).length === 0);
     if (noTime.length) return setError(`Fiecare pas cu timp începe cu momentul, ex. „0:45 Toarnă până la 150 g”. Verifică: „${noTime[0]}”.`);
@@ -287,12 +290,8 @@ export function RecipeForm({ id, query }: { id?: string; query: URLSearchParams 
           </Field>
           {info.valve && (
             <>
-              <Field label="Închizi supapa la" hint="0:00 = de la început; gol = deschisă tot timpul" wide>
-                <DurationInput label="Închizi supapa la" value={valveClose} onChange={setValveClose} />
-              </Field>
-              <Field label="Deschizi supapa la" wide>
-                <DurationInput label="Deschizi supapa la" value={valveOpen} onChange={setValveOpen} />
-              </Field>
+              <p class="small muted wide valve-note">Supapa: lasă gol dacă stă deschisă tot timpul, ca la V60.</p>
+              <ValveTiming close={valveClose} open={valveOpen} setClose={setValveClose} setOpen={setValveOpen} />
               <Field label="Temperatura la imersie" hint="°C, opțional">
                 <input inputMode="decimal" value={steepTemp} onInput={(e) => setSteepTemp((e.target as HTMLInputElement).value)} />
               </Field>

@@ -1,4 +1,4 @@
-import type { MethodType, Recipe } from './types';
+import type { MethodType, Pour, Pours, Recipe, Valve } from './types';
 import { fmtNum, num, parseTime } from './util';
 
 /**
@@ -129,11 +129,89 @@ export function scaleGuide(text: string, ratio: number): string {
 /** 0 → „0:00”, 75 → „1:15”. */
 export const formatClock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`;
 
+/** Când închizi supapa: notată, sau 0 dacă e notată doar deschiderea. */
+const closeOf = (v: Valve | null | undefined) => (v ? v.close ?? (v.open != null ? 0 : null) : null);
+
+/**
+ * Pașii cu timp din turnările notate: bloom-ul, fiecare turnare (pauza se socotește de la începutul turnării dinainte)
+ * și, la Switch, apa pentru imersie: când închizi supapa sau, dacă e închisă de la început, după bloom.
+ */
+export function poursGuide(p: Pours | null | undefined, valve?: Valve | null): GuideLine[] {
+  const out: GuideLine[] = [];
+  let total = 0;
+  let at: number | null = 0;
+  if (p?.bloom) {
+    const w = p.bloom.water;
+    if (w != null) total += w;
+    out.push({ at: 0, text: w != null ? `Bloom: toarnă ${fmtNum(w)} g` : 'Bloom' });
+    at = p.bloom.time;
+  }
+  const many = (p?.pours.length ?? 0) > 1;
+  p?.pours.forEach((x, i) => {
+    if (i > 0) at = at != null && x.wait != null ? at + x.wait : null;
+    if (x.water != null) total += x.water;
+    if (at == null) return;
+    const what = x.water != null ? `oarnă ${fmtNum(x.water)} g${total !== x.water ? `, până la ${fmtNum(total)} g` : ''}` : 'oarnă';
+    out.push({ at, text: many ? `Turnarea ${i + 1}: t${what}` : `T${what}` });
+  });
+  const w = valve?.water;
+  if (w != null && w > 0) {
+    const close = closeOf(valve);
+    const when = close != null && close > 0 ? close : !p?.pours.length ? (p?.bloom ? p.bloom.time : 0) : null;
+    total += w;
+    if (when != null) out.push({ at: when, text: `Toarnă ${fmtNum(w)} g pentru imersie${total !== w ? `, până la ${fmtNum(total)} g` : ''}` });
+  }
+  return out;
+}
+
+/** Pașii cu timp din turnări, ca text de rețetă („0:45 Toarnă 100 g, până la 150 g”). */
+export const poursGuideText = (p: Pours | null | undefined, valve?: Valve | null) =>
+  poursGuide(p, valve).map((l) => `${formatClock(l.at)} ${l.text}`).join('\n');
+
+/**
+ * Turnările unei rețete cu pași, ca să pornești de la ele: bloom-ul, fiecare turnare cu pauza dinainte și,
+ * la Switch, apa turnată cât supapa e închisă. Null dacă rețeta nu are pași cu grame.
+ */
+export function poursFromGuide(r: Recipe): { pours: Pours | null; valveWater: number | null } | null {
+  const close = closeOf(r.valve);
+  const open = r.valve?.open ?? null;
+  let bloom: Pours['bloom'] = null;
+  const pours: Pour[] = [];
+  let total = 0;
+  let immersion = 0;
+  let lastAt: number | null = null;
+  let any = false;
+  const n = (x: string) => Number(x.replace(',', '.'));
+  for (const l of parseGuide(guideText(r))) {
+    // „până la 300 g” e cântarul (tot ce ai turnat); altfel gramele sunt ce torni acum.
+    const to = l.text.match(/până la (\d+(?:[.,]\d+)?)\s*g\b/);
+    const g = to ? null : l.text.match(/(\d+(?:[.,]\d+)?)\s*g\b/);
+    if (!to && !g) continue;
+    const amount = to ? n(to[1]) - total : n(g![1]);
+    if (!(amount > 0)) continue;
+    any = true;
+    if (bloom && bloom.time == null) bloom.time = l.at;
+    total += amount;
+    if (!bloom && !pours.length && !immersion && l.at === 0 && /^bloom/i.test(l.text)) {
+      bloom = { water: amount, time: null };
+      continue;
+    }
+    if (close != null && l.at >= close && (open == null || l.at < open)) {
+      immersion += amount;
+      continue;
+    }
+    pours.push({ water: amount, wait: lastAt == null ? null : l.at - lastAt });
+    lastAt = l.at;
+  }
+  if (!any) return null;
+  return { pours: bloom || pours.length ? { bloom, pours } : null, valveWater: immersion || null };
+}
+
 /**
  * Tot ce îți spune cronometrul, în ordine: pașii rețetei (cu gramele pentru apa ta) și supapa la Switch.
- * Fără pași, doar ținta de timp, ca să știi cât mai e.
+ * Fără pașii rețetei, turnările notate. Fără pași deloc, doar ținta de timp, ca să știi cât mai e.
  */
-export function guideSteps({ recipe, type, valve, water, dose, out, time, valveClose, valveOpen, steepTemp }: {
+export function guideSteps({ recipe, type, valve, water, dose, out, time, valveClose, valveOpen, steepTemp, pours, valveWater }: {
   recipe?: Recipe;
   type: MethodType;
   valve: boolean;
@@ -144,13 +222,20 @@ export function guideSteps({ recipe, type, valve, water, dose, out, time, valveC
   valveClose: string;
   valveOpen: string;
   steepTemp: string;
+  pours?: Pours | null; // turnările notate, la V60 și Switch
+  valveWater?: string; // g turnate cu supapa închisă
 }): GuideStep[] {
   const ratio = recipe ? guideRatio(recipe, water, dose) : 1;
   const lines = parseGuide(guideText(recipe)).map((l) => ({ ...l, text: scaleGrams(l.text, ratio), order: 1 }));
+  const own = lines.length > 0;
+  const open = valve ? parseTime(valveOpen) : null;
+  let close = valve ? parseTime(valveClose) : null;
+  if (close == null && open != null) close = 0; // deschiderea notată fără închidere: a stat închisă de la început
+  if (!own) {
+    const vw = valve ? num(valveWater ?? '') : null;
+    lines.push(...poursGuide(pours, vw != null ? { close, open, water: vw } : null).map((l) => ({ ...l, order: 1 })));
+  }
   if (valve) {
-    const open = parseTime(valveOpen);
-    let close = parseTime(valveClose);
-    if (close == null && open != null) close = 0; // deschiderea notată fără închidere: a stat închisă de la început
     const t = num(steepTemp);
     if (close != null) {
       const text = close === 0 ? 'Supapa închisă' : `Închide supapa${t != null ? ` (apa pentru imersie la ${fmtNum(t)}°C)` : ''}`;
@@ -159,7 +244,6 @@ export function guideSteps({ recipe, type, valve, water, dose, out, time, valveC
     if (open != null && (close == null || open > close)) lines.push({ at: open, text: 'Deschide supapa', order: 2 }); // după swirl
   }
   const target = parseTime(time);
-  const own = lines.some((l) => l.order === 1);
   if (!own && target != null && target > 0) {
     const y = num(out);
     lines.push({ at: target, text: type === 'espresso' && y != null ? `Ținta: ${fmtNum(y)} g în ceașcă` : 'Timpul țintă', order: 3 });

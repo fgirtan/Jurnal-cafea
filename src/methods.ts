@@ -1,4 +1,4 @@
-import type { Brew, MethodDefaults, MethodType, Milk, Valve } from './types';
+import type { Brew, MethodDefaults, MethodType, Milk, Pours, Valve } from './types';
 import { fmtNum, formatTime } from './util';
 
 export interface MethodInfo {
@@ -12,6 +12,7 @@ export interface MethodInfo {
   milk?: boolean; // arată opțiunea de lapte
   puck?: boolean; // arată filtrul din portafiltru și WDT
   valve?: boolean; // arată supapa (V60 Switch): când o închizi și când o deschizi
+  pours?: boolean; // arată bloom-ul și turnările (V60, Switch)
 }
 
 export const METHOD_INFO: Record<MethodType, MethodInfo> = {
@@ -34,6 +35,7 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
     timeLabel: 'Timp total',
     defaults: { dose: 15, water: 250, time: 180, temp: 94 },
     grindHint: 'mediu-fin',
+    pours: true,
   },
   switch: {
     label: 'V60 Switch',
@@ -44,6 +46,7 @@ export const METHOD_INFO: Record<MethodType, MethodInfo> = {
     defaults: { dose: 15, water: 250, time: 180, temp: 93 },
     grindHint: 'mediu',
     valve: true,
+    pours: true,
   },
   aeropress: {
     label: 'AeroPress',
@@ -157,14 +160,34 @@ export function puckLabel(b: Pick<Brew, 'basket' | 'wdt'>): string {
 /** Un moment din preparat, mereu ca m:ss („0:00”, „1:15”). */
 export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 
-/** „Imersie 30 s (1:15–1:45) · 70°C la imersie”, pentru jurnal și rețete. Gol dacă supapa n-a fost notată. */
+/** „Imersie 160 g, 30 s (1:15–1:45) · 70°C la imersie”, pentru jurnal și rețete. Gol dacă supapa n-a fost notată. */
 export function valveLabel(v: Valve | null | undefined): string {
   if (!v) return '';
   const from = v.close ?? 0;
+  const w = v.water != null ? `${fmtNum(v.water)} g` : '';
   let s = '';
-  if (v.open != null && v.open > from) s = from === 0 ? `Imersie ${formatTime(v.open)}` : `Imersie ${formatTime(v.open - from)} (${clock(from)}–${clock(v.open)})`;
+  if (v.open != null && v.open > from) s = `Imersie ${[w, formatTime(v.open - from)].filter(Boolean).join(', ')}${from === 0 ? '' : ` (${clock(from)}–${clock(v.open)})`}`;
   else if (v.open != null) s = `Supapa ${clock(from)}–${clock(v.open)}`;
   else if (v.close != null) s = v.close === 0 ? 'Supapa închisă de la început' : `Supapa închisă la ${clock(v.close)}`;
+  if (w && !s.startsWith('Imersie')) s = s ? `${s}, ${w} la imersie` : `Imersie ${w}`;
   const t = v.temp != null ? `${fmtNum(v.temp)}°C la imersie` : '';
   return [s, t].filter(Boolean).join(' · ');
+}
+
+/** „Bloom 50 g, 45 s · 3 turnări: 100 + 50 + 50 g”, pentru jurnal. Gol dacă n-ai notat turnările. */
+export function poursLabel(p: Pours | null | undefined): string {
+  if (!p) return '';
+  const out: string[] = [];
+  if (p.bloom) {
+    const bits = [p.bloom.water != null ? `${fmtNum(p.bloom.water)} g` : '', p.bloom.time != null ? formatTime(p.bloom.time) : ''].filter(Boolean);
+    out.push(bits.length ? `Bloom ${bits.join(', ')}` : 'Bloom');
+  }
+  const n = p.pours.length;
+  if (n) {
+    const ws = p.pours.map((x) => x.water);
+    const known = ws.every((w) => w != null);
+    if (n === 1) out.push(known ? `o turnare de ${fmtNum(ws[0]!)} g` : 'o turnare');
+    else out.push(known ? `${n} turnări: ${ws.map((w) => fmtNum(w!)).join(' + ')} g` : `${n} turnări`);
+  }
+  return out.join(' · ');
 }
