@@ -2907,7 +2907,7 @@ textarea.auto {
 /* Pe telefon îngust câmpurile stau unul sub altul, ca să încapă cifrele. */
 .pour-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
   align-items: end;
   gap: 10px 12px;
 }
@@ -2915,6 +2915,17 @@ textarea.auto {
 /* Butoane − / + mai înguste: în card, cifrele au nevoie de loc. */
 .pour .stepper > button {
   width: 38px;
+}
+
+/* La fel căsuțele de timp: unitatea mai aproape de margine, ca să încapă două cifre. */
+.pour .duration input[type='text'] {
+  padding-left: 4px;
+  padding-right: 32px;
+  font-size: 1.35rem;
+}
+
+.pour .duration span {
+  right: 8px;
 }
 
 .pour-remove {

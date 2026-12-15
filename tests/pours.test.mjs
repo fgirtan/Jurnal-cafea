@@ -97,6 +97,15 @@ const narrow = await page.locator('.pour').nth(2).evaluate((el) => {
   return { stacked: fields.length === 2 && fields[1].top > fields[0].top, fits: [...el.querySelectorAll('input')].every((i) => i.getBoundingClientRect().width >= 40) };
 });
 check('320 px: apa și pauza una sub alta, căsuțele încap', narrow.stacked && narrow.fits, JSON.stringify(narrow));
+// 390 px (cele mai multe iPhone-uri): două coloane, iar cifrele nu se taie.
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(150);
+const at390 = await page.locator('.pour').nth(2).evaluate((el) => {
+  const fields = [...el.querySelectorAll('.pour-grid > .field')].map((f) => f.getBoundingClientRect().top);
+  const clipped = [...el.querySelectorAll('input')].filter((i) => i.scrollWidth > i.clientWidth).map((i) => i.getAttribute('aria-label'));
+  return { side: fields.length === 2 && Math.abs(fields[0] - fields[1]) < 4, clipped };
+});
+check('390 px: apa și pauza alături, cifrele întregi', at390.side && at390.clipped.length === 0, JSON.stringify(at390));
 await page.setViewportSize({ width: 412, height: 915 });
 await page.locator('.pours').scrollIntoViewIfNeeded();
 await page.screenshot({ path: 'pours-v60.png', fullPage: false });
